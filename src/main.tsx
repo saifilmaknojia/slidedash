@@ -6,8 +6,9 @@ import { Divider, initialSplit } from './Divider'
 import { ThemeMenu } from './ThemeMenu'
 import { defaultPreset, matchesPreset, presets, type Preset } from './themes'
 import { Slide } from './Slide'
+import { slideRegions } from './layout'
 import { decodeSlideImage, fetchSlideImage, imageKey, localImageName, matchLocalImages, remoteImageUrl, slideImageSources, type SlideImages } from './images'
-import { contentStart, imageInsertionOffset, parseSlides, selectionCaret, slideAtCaret } from './slides'
+import { contentStart, imageInsertionOffset, parseSlides, selectionCaret, setSlideOptions, slideAtCaret, type SlideLayout, type SlideSpacing } from './slides'
 import desert from './desert.svg?raw'
 import dunes from './dunes.svg?raw'
 import night from './night.svg?raw'
@@ -85,6 +86,14 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
     .filter(url => !images.has(url))
   const selected = 'caret' in selection ? slideAtCaret(slides, selection.caret) : selection.slide
   const current = Math.min(selected, Math.max(0, slides.length - 1))
+
+  function changeLayout(layout: SlideLayout, spacing: SlideSpacing) {
+    if (!slides[current]) return
+    setSource(setSlideOptions(source, slides[current], layout, spacing))
+    setSelection({ slide: current })
+    setDirty(true)
+    setDownloadUrl('')
+  }
 
   useLayoutEffect(() => {
     if (firstSave.current) { firstSave.current = false; return }
@@ -190,6 +199,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
   }
 
   function slideArrow(event: KeyboardEvent, changeSlide: (index: number) => void) {
+    if (event.target instanceof HTMLSelectElement) return
     if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
     if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
     event.preventDefault()
@@ -385,6 +395,21 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
           <button aria-label="Previous slide" disabled={!current} onClick={() => navigate(current - 1)}><Icon name="prev"/></button>
           <span aria-live="polite">{slides.length ? current+1 : 0} / {slides.length}</span>
           <button aria-label="Next slide" disabled={current+1 >= slides.length} onClick={() => navigate(current + 1)}><Icon name="next"/></button>
+        </div>
+        <div className="layout-controls">
+          <label>Layout <select aria-label="Layout" value={slides[current]?.layout ?? 'auto'} disabled={!slides.length || loading || exporting}
+            onChange={event => changeLayout(event.target.value as SlideLayout, slides[current]?.spacing ?? 'comfortable')}>
+            <option value="auto">Automatic</option>
+            <option value="columns">Two columns</option>
+            <option value="image-left">Image left</option>
+            <option value="image-right">Image right</option>
+          </select></label>
+          <label>Spacing <select aria-label="Spacing" value={slides[current]?.spacing ?? 'comfortable'} disabled={!slides.length || loading || exporting}
+            onChange={event => changeLayout(slides[current]?.layout ?? 'auto', event.target.value as SlideSpacing)}>
+            <option value="comfortable">Comfortable</option>
+            <option value="compact">Compact</option>
+          </select></label>
+          {slides[current]?.layout?.startsWith('image-') && slideRegions(slides[current]).media < 0 && <span>Add an image to place beside the text.</span>}
         </div>
         <div className="overflow-warning" aria-live="polite">
           {fits[current]?.overflows && 'Content doesn’t fit. Scroll to see the rest or shorten this slide.'}

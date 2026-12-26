@@ -1,4 +1,5 @@
 import type { SlideData } from './slides'
+import type { RootContent } from 'mdast'
 
 // Coordinates are fractions of a 100-unit-wide slide, independent of the renderer.
 export const page = { width: 100, height: 56.25 }
@@ -6,23 +7,57 @@ export const rowGap = 1.4
 
 export function layoutFor(slide: SlideData, index: number, sample: boolean) {
   const first = slide.blocks[0]
-  const h1 = (slide.leadingHeading?.depth ?? (first.type === 'heading' ? first.depth : undefined)) === 1
+  const h1 = (!slide.layout || slide.layout === 'auto')
+    && (slide.leadingHeading?.depth ?? (first.type === 'heading' ? first.depth : undefined)) === 1
   const kind = h1 && index === 0 ? 'title'
     : h1 && (slide.leadingHeading?.standalone ?? slide.blocks.length === 1) ? 'section' : 'content'
   const illustrated = kind === 'title' && sample
-  const inset = 7
-  const top = illustrated ? 9 : 8
+  const compact = slide.spacing === 'compact'
+  const inset = compact ? 5 : 7
+  const top = compact ? 5 : illustrated ? 9 : 8
   const centered = kind === 'section' || (kind === 'title' && !illustrated)
 
   return {
     kind, illustrated,
     x: inset, y: top,
     width: page.width - 2 * inset,
-    height: page.height - top - (illustrated ? 0 : 8),
+    height: page.height - top - (illustrated ? 0 : compact ? 5 : 8),
     vertical: centered ? 'center' : 'start',
     align: kind === 'section' ? 'center' : 'left',
-    headingSize: kind === 'content' ? 6.5 : 8.8,
+    headingSize: kind === 'content' ? compact ? 5.7 : 6.5 : 8.8,
     bodySize: 3.1,
-    headingGap: kind === 'title' ? 2 : kind === 'section' ? 0 : 4,
+    headingGap: kind === 'title' ? 2 : kind === 'section' ? 0 : compact ? 1.5 : 4,
+    rowGap: compact ? .7 : rowGap,
+    lineHeight: compact ? 1.3 : 1.55,
   } as const
+}
+
+/** Shared reading order for browser regions and editable PowerPoint blocks. */
+export function slideRegions(slide: SlideData): { heading: RootContent[], columns: RootContent[][], media: number } {
+  if (!slide.layout || slide.layout === 'auto') return { heading: [], columns: [slide.blocks], media: -1 }
+  const headingIndices = new Set(slide.leadingHeading?.blockIndices ?? [])
+  const heading = slide.blocks.filter((_, i) => headingIndices.has(i))
+  const body = slide.blocks.filter((_, i) => !headingIndices.has(i))
+  if (slide.layout === 'columns') {
+    if (slide.columnBreak !== undefined) {
+      const split = slide.blocks.slice(0, slide.columnBreak).filter((_, i) => !headingIndices.has(i)).length
+      return { heading, columns: [body.slice(0, split), body.slice(split)], media: -1 }
+    }
+    if (body.length === 1 && body[0].type === 'list' && body[0].children.length > 1) {
+      const list = body[0]
+      const split = Math.ceil(list.children.length / 2)
+      return { heading, columns: [
+        [{ ...list, children: list.children.slice(0, split) }],
+        [{ ...list, start: list.ordered ? (list.start ?? 1) + split : list.start, children: list.children.slice(split) }],
+      ], media: -1 }
+    }
+    const split = Math.ceil(body.length / 2)
+    return { heading, columns: [body.slice(0, split), body.slice(split)], media: -1 }
+  }
+  const image = body.findIndex(block => block.type === 'paragraph' && block.children.length === 1 && block.children[0].type === 'image')
+  if (image < 0) return { heading, columns: [body], media: -1 }
+  const picture = [body[image]]
+  const text = body.filter((_, i) => i !== image)
+  return slide.layout === 'image-left' ? { heading, columns: [picture, text], media: 0 }
+    : { heading, columns: [text, picture], media: 1 }
 }

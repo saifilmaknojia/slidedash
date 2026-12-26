@@ -1,0 +1,70 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { parseSlides, setSlideOptions, contentStart } from '../src/slides.ts'
+import { layoutFor, slideRegions } from '../src/layout.ts'
+import { slideFitKey } from '../src/slideFit.ts'
+import { textBlocks } from '../src/powerpoint.ts'
+
+const directive = '<!-- slidedash layout=columns spacing=compact -->'
+
+test('layout settings affect only leading top-level directives and retain cursor offsets', () => {
+  const source = '\uFEFF' + directive + '\r\n\r\n## First\r\n\r\nLeft\r\n\r\n<!-- column -->\r\n\r\nRight\r\n\r\n---\r\n\r\n## Next'
+  const [first, second] = parseSlides(source)
+  assert.equal(first.layout, 'columns')
+  assert.equal(first.spacing, 'compact')
+  assert.equal(contentStart(first), source.indexOf('## First'))
+  assert.equal(source.slice(first.settingsRange.start, first.settingsRange.end), directive)
+  assert.deepEqual(slideRegions(first).columns.map(nodes => nodes[0].children[0].value), ['Left', 'Right'])
+  assert.equal(second.layout, undefined)
+  const inert = parseSlides('```html\n' + directive + '\n```\n\n---\n\n> ' + directive + '\n\n---\n\n<!-- slidedash layout=evil spacing=compact -->')
+  assert.ok(inert.every(slide => !slide.layout))
+  assert.equal(inert[2].blocks[0].type, 'html')
+})
+
+test('controls replace a single directive without changing slide text or neighboring slides', () => {
+  let source = '# First\n\n---\n\n## Second\n\nText'
+  const originalFirst = source.slice(0, source.indexOf('##'))
+  source = setSlideOptions(source, parseSlides(source)[1], 'columns', 'compact')
+  assert.ok(source.startsWith(originalFirst))
+  assert.equal(parseSlides(source).length, 2)
+  source = setSlideOptions(source, parseSlides(source)[1], 'image-right', 'comfortable')
+  assert.equal(source.match(/<!-- slidedash/g).length, 1)
+  assert.equal(parseSlides(source)[1].layout, 'image-right')
+  source = setSlideOptions(source, parseSlides(source)[1], 'auto', 'comfortable')
+  assert.ok(!source.includes('<!-- slidedash'))
+  assert.equal(parseSlides(source)[1].blocks[1].children[0].value, 'Text')
+  const [section] = parseSlides('# Section\n\n<!-- column -->')
+  assert.equal(layoutFor(section, 1, false).kind, 'section')
+})
+
+test('columns keep the heading full width and preserve ordered list continuation and all text', () => {
+  const [slide] = parseSlides(directive + '\n\n## Routes\n\n4. Four\n5. Five\n6. Six\n7. Seven\n8. Eight')
+  const { heading, columns } = slideRegions(slide)
+  assert.equal(heading[0].type, 'heading')
+  assert.deepEqual(columns.map(column => [column[0].start, column[0].children.length]), [[4, 3], [7, 2]])
+  const blocks = textBlocks(slide)
+  assert.deepEqual(blocks.slice(1).map(block => block.bullet.numberStartAt), [4, 5, 6, 7, 8])
+  assert.equal(blocks.length, 6)
+})
+
+test('image layout moves only the first image and shares its export reading order', () => {
+  const [slide] = parseSlides('<!-- slidedash layout=image-left spacing=comfortable -->\n\n## Photo\n\nCaption\n\n![First](first.png)\n\n![Second](second.png)')
+  const { columns, media } = slideRegions(slide)
+  assert.equal(media, 0)
+  assert.equal(columns[0][0].children[0].url, 'first.png')
+  assert.equal(columns[1].length, 2)
+  assert.deepEqual(textBlocks(slide).map(block => block.text.map(run => run.text).join('')), ['Photo', 'First', 'Caption', 'Second'])
+  const [missing] = parseSlides('<!-- slidedash layout=image-right spacing=comfortable -->\n\n## No photo\n\nAll text remains')
+  assert.equal(slideRegions(missing).columns.length, 1)
+  assert.equal(slideRegions(missing).media, -1)
+})
+
+test('compact increases usable space without reducing base body font and invalidates fit cache', () => {
+  const [comfortable] = parseSlides('## Title\n\nText')
+  const compact = { ...comfortable, spacing: 'compact' }
+  const normal = layoutFor(comfortable, 0, false), dense = layoutFor(compact, 0, false)
+  assert.ok(dense.height > normal.height && dense.width > normal.width)
+  assert.equal(dense.bodySize, normal.bodySize)
+  assert.ok(dense.rowGap < normal.rowGap && dense.lineHeight < normal.lineHeight)
+  assert.notEqual(slideFitKey(comfortable, 0, 'Arial', false), slideFitKey(compact, 0, 'Arial', false))
+})

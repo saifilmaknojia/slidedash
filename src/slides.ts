@@ -22,6 +22,29 @@ export interface SlideData {
   start: number
   blocks: RootContent[]
   leadingHeading?: { depth: number, blockIndices: number[], standalone: boolean }
+  layout?: SlideLayout
+  spacing?: SlideSpacing
+  settingsRange?: { start: number, end: number }
+  columnBreak?: number
+}
+
+export type SlideLayout = 'auto' | 'columns' | 'image-left' | 'image-right'
+export type SlideSpacing = 'comfortable' | 'compact'
+const settingsPattern = /^<!-- slidedash layout=(auto|columns|image-left|image-right) spacing=(comfortable|compact) -->$/
+
+/** Settings are plain Markdown comments, changed only on the selected slide. */
+export function setSlideOptions(source: string, slide: SlideData, layout: SlideLayout, spacing: SlideSpacing) {
+  const comment = layout === 'auto' && spacing === 'comfortable' ? ''
+    : `<!-- slidedash layout=${layout} spacing=${spacing} -->`
+  if (slide.settingsRange) {
+    const { start, end } = slide.settingsRange
+    return source.slice(0, start) + comment + source.slice(end)
+  }
+  if (!comment) return source
+  const offset = contentStart(slide)
+  const start = Math.max(source.startsWith('\uFEFF') ? 1 : 0, source.lastIndexOf('\n', offset - 1) + 1)
+  const eol = source.includes('\r\n') ? '\r\n' : '\n'
+  return source.slice(0, start) + comment + eol + eol + source.slice(start)
 }
 
 function trimImageBoundary(row: PhrasingContent[], leading: boolean): PhrasingContent[] {
@@ -146,16 +169,27 @@ export function parseSlides(source: string): SlideData[] {
   const root = parser.parse(source)
   const normalize = imageRows(root)
   function appendSlide() {
-    const first = blocks[0]
-    const content = normalize(blocks)
+    const directive = blocks[0]?.type === 'html' ? blocks[0] : undefined
+    const settings = directive?.value.trim().match(settingsPattern)
+    const authored = settings ? blocks.slice(1) : blocks
+    const first = authored[0]
+    const normalized = normalize(authored)
+    const columnBreak = normalized.findIndex(block => block.type === 'html' && block.value.trim() === '<!-- column -->')
+    const content = normalized.filter(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->')
     if (!content.length) return
     const slide: SlideData = { start, blocks: content }
-    if (first.type === 'heading') {
+    if (settings) {
+      slide.layout = settings[1] as SlideLayout
+      slide.spacing = settings[2] as SlideSpacing
+      slide.settingsRange = { start: directive!.position!.start.offset!, end: directive!.position!.end.offset! }
+    }
+    if (columnBreak >= 0) slide.columnBreak = columnBreak
+    if (first?.type === 'heading') {
       slide.leadingHeading = {
         depth: first.depth,
         blockIndices: content.flatMap((block, index) =>
           block.type === 'heading' && block.position === first.position ? [index] : []),
-        standalone: blocks.length === 1,
+        standalone: authored.filter(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->').length === 1,
       }
     }
     slides.push(slide)

@@ -134,6 +134,10 @@ footer { min-height: auto; padding-block: 12px; border-top: 1px solid var(--line
 [role=status] a { color: inherit; font-weight: 600 }
 [role=status], [role=alert] { padding: 8px 20px; color: var(--ink) }
 .stage { background: var(--canvas); flex: 1 }
+.layout-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 6px 20px; font-size: 12px; color: var(--soft) }
+.layout-controls label { gap: 6px }
+.layout-controls select { min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink); font: inherit }
+.layout-controls span { flex-basis: 100% }
 .overflow-warning:not(:empty) {
   padding: 4px 12px;
   text-align: center;
@@ -202,10 +206,15 @@ footer { min-height: auto; padding-block: 12px; border-top: 1px solid var(--line
 .slide :is(ul, ol) { padding-inline-start: 1.5em }
 .slide > * { flex-shrink: 0 }
 .slide > * + * { margin-top: var(--row-gap) }
+.slide > .slide-columns { display: flex; gap: 4cqw; flex: 1; min-height: 0 }
+.slide-column { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0 }
+.slide-column > * { flex-shrink: 0 }
+.slide-column > * + * { margin-top: var(--row-gap) }
+.slide-column.media > p { display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center }
 .slide pre {
   background: var(--slide-text);
   color: var(--slide-bg);
-  padding: 1.6cqw 2cqw;
+  padding: var(--code-padding-y) var(--code-padding-x);
   overflow: auto;
   white-space: pre-wrap;
   font-size: .76em;

@@ -12,6 +12,8 @@ A weekend in the high desert
 
 ---
 
+<!-- slidedash layout=columns spacing=comfortable -->
+
 ## What to pack
 
 The desert cools quickly after sunset.
@@ -63,6 +65,12 @@ Share plans with [your hiking group](mailto:hello@example.com).
 https://www.nps.gov/jotr/planyourvisit/
 
 ---
+
+<!-- slidedash layout=image-right spacing=compact -->
+
+## Desert landscape
+
+Give the view its own space beside a short caption.
 
 ![Illustrated desert mountains at sunset][desert]
 

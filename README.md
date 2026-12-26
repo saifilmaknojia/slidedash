@@ -9,8 +9,50 @@ or open a local `.md` file. Separate slides with `---` on its own line.
 Markdown, local images, and PowerPoint generation stay in your browser.
 Edits are saved locally so refreshing restores the current tab's draft.
 The nine-slide sample demonstrates tables, links, a bundled desert image,
-section layouts, nested lists, formatting, code, line breaks, and a horizontal rule.
+section and column layouts, image beside text, Compact spacing, nested lists,
+formatting, code, line breaks, and a horizontal rule.
 Its image is available immediately without loading anything from an external host.
+
+## Slide layouts and spacing
+
+Use **Layout** above the preview to change the selected slide:
+
+- **Automatic** keeps the existing title, section and content layouts.
+- **Two columns** keeps a leading heading across the top and splits the body
+  into two equal columns. A single list is split between items, continuing its
+  numbering. Other blocks are divided in document order.
+- **Image left / Image right** places the first standalone image beside the
+  remaining text. Additional images stay with the text. Until an image is added,
+  the text uses the full width. Pictures retain their aspect ratio without cropping.
+
+**Spacing → Compact** reduces slide padding, heading size and gaps, and line
+spacing. It keeps the same base body font size and the existing 80% minimum
+fit scale. The preview, thumbnails, fullscreen and editable PowerPoint export
+use the same layout. Content that still does not fit continues to warn; no text
+is silently dropped or automatically moved to another slide.
+
+The controls store settings as a comment at the top of the slide's Markdown.
+For an explicit column boundary, place `<!-- column -->` between top-level blocks:
+
+```markdown
+<!-- slidedash layout=columns spacing=compact -->
+
+## Comparison
+
+### Before
+- Manual steps
+- Repeated work
+
+<!-- column -->
+
+### After
+- Fewer steps
+- More time
+```
+
+Only the exact supported leading settings comment and top-level column marker
+are interpreted. Comments inside code or nested blocks keep their literal behavior.
+Switch back to Automatic and Comfortable to remove the settings comment.
 
 ## Draft recovery
 
