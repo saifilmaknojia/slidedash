@@ -35,7 +35,7 @@ export function layoutFor(slide: SlideData, index: number, sample: boolean) {
 /** Shared reading order for browser regions and editable PowerPoint blocks. */
 export function slideRegions(slide: SlideData): { heading: RootContent[], columns: RootContent[][], media: number } {
   if (!slide.layout || slide.layout === 'auto') return { heading: [], columns: [slide.blocks], media: -1 }
-  const headingIndices = new Set(slide.leadingHeading?.blockIndices ?? [])
+  const headingIndices = new Set(slide.leadingHeading?.rowIndices ?? slide.leadingHeading?.blockIndices ?? [])
   const heading = slide.blocks.filter((_, i) => headingIndices.has(i))
   const body = slide.blocks.filter((_, i) => !headingIndices.has(i))
   if (slide.layout === 'columns') {

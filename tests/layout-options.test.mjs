@@ -97,3 +97,32 @@ test('reset does not activate a second settings comment that was literal content
   assert.equal(slide.spacing, 'comfortable')
   assert.ok(slide.blocks.some(block => block.type === 'html' && block.value === second))
 })
+
+test('standalone images use their authored lines, including consecutive references and soft breaks', () => {
+  for (const eol of ['\n', '\r\n', '\r']) {
+    const source = ['<!-- slidedash layout=image-right spacing=comfortable -->', '', '## Images', '', '![One][one]', '![Two][two]', '', '[one]: one.png', '[two]: two.png'].join(eol)
+    const [slide] = parseSlides(source)
+    const regions = slideRegions(slide)
+    assert.equal(regions.columns[1][0].children[0].url, 'one.png')
+    assert.ok(regions.columns[0].some(block => block.children[0]?.url === 'two.png'))
+  }
+  const [inline] = parseSlides('<!-- slidedash layout=image-left spacing=comfortable -->\n\n![One](one.png) ![Two](two.png)')
+  assert.equal(slideRegions(inline).media, -1)
+  const [ownLine] = parseSlides('<!-- slidedash layout=image-left spacing=comfortable -->\n\nText before\n![Photo](photo.png)\nText after')
+  assert.equal(slideRegions(ownLine).columns[0][0].children[0].url, 'photo.png')
+})
+
+test('a column marker before the leading heading does not move that heading into a column', () => {
+  const [slide] = parseSlides(directive + '\n\n<!-- column -->\n\n## Heading\n\nBody')
+  const regions = slideRegions(slide)
+  assert.equal(regions.heading[0].children[0].value, 'Heading')
+  assert.equal(regions.columns[0].length, 0)
+  assert.equal(regions.columns[1][0].children[0].value, 'Body')
+})
+
+test('all rows of an authored heading remain together and in order in custom layouts', () => {
+  const [slide] = parseSlides('<!-- slidedash layout=image-left spacing=comfortable -->\n\n## Before ![Icon](icon.png) after\n\nBody\n\n![Photo](photo.png)')
+  const regions = slideRegions(slide)
+  assert.deepEqual(regions.heading.map(block => block.type), ['heading', 'paragraph', 'heading'])
+  assert.deepEqual(textBlocks(slide).map(block => block.text.map(run => run.text).join('')), ['Before', 'Icon', 'after', 'Photo', 'Body'])
+})

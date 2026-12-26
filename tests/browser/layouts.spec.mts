@@ -187,3 +187,44 @@ test('missing side-image text uses its natural paragraph box in preview and expo
   const shape = [...xml.matchAll(/<p:sp>[^]*?<\/p:sp>/g)].find(match => match[0].includes('Attach this image'))![0]
   expect(geometry(shape).h).toBeLessThan(1_000_000)
 })
+
+test('consecutive image-only lines can supply the side image', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('<!-- slidedash layout=image-right spacing=compact -->\n\n## Images\n\n![First](first.png)\n![Second](second.png)')
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  await page.locator('input[type=file][multiple]').setInputFiles(['first.png', 'second.png'].map(name => ({ name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })))
+  await expect(preview(page).locator('.media').getByRole('img', { name: 'First', exact: true })).toBeVisible()
+  await expect(preview(page).locator('.slide-column:not(.media)').getByRole('img', { name: 'Second', exact: true })).toBeVisible()
+  await expect(page.getByText('Add an image to place beside the text.')).toHaveCount(0)
+  const zip = await exported(page)
+  const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+  expect(xml).toContain('descr="First"')
+  expect(xml).toContain('descr="Second"')
+})
+
+test('a leading column marker keeps the heading across the top', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('<!-- column -->\n\n## Full width\n\nBody')
+  await page.getByLabel('Layout', { exact: true }).selectOption('columns')
+  await expect(preview(page).locator(':scope > h2')).toHaveText('Full width')
+  await expect(preview(page).locator('.slide-column h2')).toHaveCount(0)
+  const zip = await exported(page)
+  const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+  const heading = [...xml.matchAll(/<p:sp>[^]*?<\/p:sp>/g)].find(match => match[0].includes('Full width'))![0]
+  expect(geometry(heading).w / 12_192_000).toBeCloseTo(.86, 3)
+})
+
+test('an image within the leading heading stays between its heading fragments', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('<!-- slidedash layout=image-right spacing=compact -->\n\n## Before ![Icon](icon.png) after\n\nBody\n\n![Photo](photo.png)')
+  const png = await page.evaluate(() => { const c = document.createElement('canvas'); c.width = 80; c.height = 160; return c.toDataURL().split(',')[1] })
+  await page.locator('input[type=file][multiple]').setInputFiles(['icon.png', 'photo.png'].map(name => ({ name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })))
+  await expect(preview(page).locator(':scope > p').getByRole('img', { name: 'Icon', exact: true })).toBeVisible()
+  await expect(preview(page).locator('.media').getByRole('img', { name: 'Photo', exact: true })).toBeVisible()
+  await expect(preview(page).locator(':scope > h2')).toHaveText(['Before', 'after'])
+  await expect(page.locator('.overflow-warning')).toBeEmpty()
+  const zip = await exported(page)
+  const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+  expect(xml.indexOf('<a:t>Before</a:t>')).toBeLessThan(xml.indexOf('descr="Icon"'))
+  expect(xml.indexOf('descr="Icon"')).toBeLessThan(xml.indexOf('<a:t>after</a:t>'))
+})

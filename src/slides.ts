@@ -25,7 +25,7 @@ export interface SlideData {
   /** Editor offset immediately after the preceding separator, or zero at the start. */
   start: number
   blocks: RootContent[]
-  leadingHeading?: { depth: number, blockIndices: number[], standalone: boolean }
+  leadingHeading?: { depth: number, blockIndices: number[], rowIndices?: number[], standalone: boolean }
   layout?: SlideLayout
   spacing?: SlideSpacing
   settingsRange?: { start: number, end: number }
@@ -98,6 +98,26 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
   }
   collect(root)
 
+  function standaloneImage(children: PhrasingContent[], picture: PhrasingContent): boolean {
+    const position = picture.position
+    if (!position) return false
+    const firstLine = position.start.line, lastLine = position.end.line
+    // Markdown can put several authored lines in one paragraph. Ignore soft
+    // breaks/formatting, but reject any visible sibling on the image's line.
+    function clearLine(node: PhrasingContent): boolean {
+      if ('children' in node) return node.children.every(clearLine)
+      if (node.type === 'break' || !node.position || node.position === position) return true
+      if (node.position.end.line < firstLine || node.position.start.line > lastLine) return true
+      if (node.type !== 'text') return false
+      const startLine = node.position.start.line
+      return node.value.split(/\r\n|\r|\n/).every((text, index) => {
+        const line = startLine + index
+        return line < firstLine || line > lastLine || !text.trim()
+      })
+    }
+    return children.every(clearLine)
+  }
+
   // Resolve references across the whole document, including links inside cells.
   function references(node: Nodes, inTable = false): Nodes {
     // Cells are editable text in both outputs. Exclude their images from loading
@@ -128,7 +148,7 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
     for (let child of children) {
       if (child.type === 'imageReference') {
         const definition = definitions.get(child.identifier)
-        if (definition) child = { type: 'image', url: definition.url, alt: child.alt }
+        if (definition) child = { type: 'image', url: definition.url, alt: child.alt, position: child.position }
       }
       const parts = child.type === 'strong' || child.type === 'emphasis' || child.type === 'link' || child.type === 'linkReference'
         ? split(child.children).map(row => row[0].type === 'image' ? row[0] : { ...child, children: row })
@@ -172,7 +192,7 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
       const rows = split(node.children)
       return rows.map(children => children[0].type === 'image'
         ? { type: 'paragraph', children, position: node.position,
-          data: { standaloneImage: node.type === 'paragraph' && rows.length === 1 } }
+          data: { standaloneImage: node.type === 'paragraph' && standaloneImage(node.children, children[0]) } }
         : { ...node, children })
     })
   }
@@ -192,7 +212,7 @@ export function parseSlides(source: string): SlideData[] {
     const directive = blocks[0]?.type === 'html' ? blocks[0] : undefined
     const settings = directive?.value.trim().match(settingsPattern)
     const authored = settings ? blocks.slice(1) : blocks
-    const first = authored[0]
+    const first = authored.find(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->')
     const normalized = normalize(authored)
     const columnBreak = normalized.findIndex(block => block.type === 'html' && block.value.trim() === '<!-- column -->')
     const content = normalized.filter(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->')
@@ -209,6 +229,7 @@ export function parseSlides(source: string): SlideData[] {
         depth: first.depth,
         blockIndices: content.flatMap((block, index) =>
           block.type === 'heading' && block.position === first.position ? [index] : []),
+        rowIndices: content.flatMap((block, index) => block.position === first.position ? [index] : []),
         standalone: authored.filter(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->').length === 1,
       }
     }
