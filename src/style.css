@@ -210,7 +210,7 @@ footer { min-height: auto; padding-block: 12px; border-top: 1px solid var(--line
 .slide-column { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0 }
 .slide-column > * { flex-shrink: 0 }
 .slide-column > * + * { margin-top: var(--row-gap) }
-.slide-column.media > p { display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center }
+.slide-column.media > p:has(> .markdown-image) { display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center }
 .slide pre {
   background: var(--slide-text);
   color: var(--slide-bg);

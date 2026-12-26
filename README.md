@@ -22,7 +22,7 @@ Use **Layout** above the preview to change the selected slide:
   into two equal columns. A single list is split between items, continuing its
   numbering. Other blocks are divided in document order.
 - **Image left / Image right** places the first standalone image beside the
-  remaining text. Additional images stay with the text. Until an image is added,
+  remaining text. Inline images and additional images stay with the text. Until a standalone image is added,
   the text uses the full width. Pictures retain their aspect ratio without cropping.
 
 **Spacing → Compact** reduces slide padding, heading size and gaps, and line
@@ -52,7 +52,8 @@ For an explicit column boundary, place `<!-- column -->` between top-level block
 
 Only the exact supported leading settings comment and top-level column marker
 are interpreted. Comments inside code or nested blocks keep their literal behavior.
-Switch back to Automatic and Comfortable to remove the settings comment.
+Selecting Automatic and Comfortable resets the slide; normally this removes
+the settings comment.
 
 ## Draft recovery
 

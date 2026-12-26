@@ -140,3 +140,50 @@ test('an oversized heading warns without collapsing an image to zero in export',
   expect(picture.w / picture.h).toBeCloseTo(960 / 540, 3)
   expect(xml).toContain('Caption')
 })
+
+test('image layout selects the standalone photo instead of an earlier inline icon', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('<!-- slidedash layout=image-left spacing=comfortable -->\n\n## Photos\n\nSee ![Icon](icon.png) here\n\n![Photo](photo.png)')
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  await page.locator('input[type=file][multiple]').setInputFiles([
+    { name: 'icon.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') },
+    { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') },
+  ])
+  await expect(preview(page).locator('.media').getByRole('img', { name: 'Photo', exact: true })).toBeVisible()
+  await expect(preview(page).locator('.slide-column:not(.media)').getByRole('img', { name: 'Icon', exact: true })).toBeVisible()
+  const zip = await exported(page)
+  const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+  const pics = [...xml.matchAll(/<p:pic>[^]*?<\/p:pic>/g)].map(match => match[0])
+  expect(pics[0]).toContain('descr="Photo"')
+  expect(pics[1]).toContain('descr="Icon"')
+})
+
+test('quote paragraphs retain proportional column widths across thumbnails and preview', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('<!-- slidedash layout=columns spacing=comfortable -->\n\n## Quotes\n\n> First quote\n\n<!-- column -->\n\n> Second quote')
+  await expect(preview(page)).toContainText('First quote')
+  await expect(preview(page).locator('blockquote')).toHaveCount(0)
+  const ratio = (slide: import('@playwright/test').Locator) => slide.evaluate(el => {
+    const quote = el.querySelector('.slide-column p')!
+    return quote.getBoundingClientRect().width / el.getBoundingClientRect().width
+  })
+  expect(await ratio(preview(page))).toBeCloseTo(.41, 3)
+  expect(await ratio(page.getByRole('button', { name: 'Slide 1', exact: true }).locator('.slide'))).toBeCloseTo(.41, 3)
+  const zip = await exported(page)
+  const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+  expect(xml).toContain('First quote')
+  expect(xml).toContain('Second quote')
+})
+
+test('missing side-image text uses its natural paragraph box in preview and export', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('<!-- slidedash layout=image-left spacing=comfortable -->\n\n## Missing photo\n\nCaption\n\n![Attach this image](missing.png)')
+  const fallback = preview(page).locator('.media p')
+  const box = await fallback.evaluate(el => ({ height: el.getBoundingClientRect().height, line: parseFloat(getComputedStyle(el).lineHeight), display: getComputedStyle(el).display }))
+  expect(box.display).toBe('block')
+  expect(box.height).toBeLessThan(box.line * 2)
+  const zip = await exported(page)
+  const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+  const shape = [...xml.matchAll(/<p:sp>[^]*?<\/p:sp>/g)].find(match => match[0].includes('Attach this image'))![0]
+  expect(geometry(shape).h).toBeLessThan(1_000_000)
+})

@@ -6,6 +6,10 @@ import { gfmTable } from 'micromark-extension-gfm-table'
 import { gfmAutolinkLiteral } from 'micromark-extension-gfm-autolink-literal'
 import { unified, type Plugin } from 'unified'
 
+declare module 'mdast' {
+  interface ParagraphData { standaloneImage?: boolean }
+}
+
 // Enable only the syntax our preview and exporter support. Full GFM also
 // consumes task markers and footnotes that should retain their literal syntax.
 const supportedSyntax: Plugin = function () {
@@ -34,17 +38,31 @@ const settingsPattern = /^<!-- slidedash layout=(auto|columns|image-left|image-r
 
 /** Settings are plain Markdown comments, changed only on the selected slide. */
 export function setSlideOptions(source: string, slide: SlideData, layout: SlideLayout, spacing: SlideSpacing) {
-  const comment = layout === 'auto' && spacing === 'comfortable' ? ''
+  let comment = layout === 'auto' && spacing === 'comfortable' ? ''
     : `<!-- slidedash layout=${layout} spacing=${spacing} -->`
+  const bom = source.startsWith('\uFEFF') ? 1 : 0
   if (slide.settingsRange) {
-    const { start, end } = slide.settingsRange
-    return source.slice(0, start) + comment + source.slice(end)
+    let { start, end } = slide.settingsRange
+    while (start > bom && !/[\r\n]/.test(source[start - 1])) start--
+    while (/[\t ]/.test(source[end] ?? '') && end < source.length) end++
+    const eol = source.slice(end).match(/^(?:\r\n|\r|\n)/)?.[0] ?? ''
+    end += eol.length
+    if (!comment) {
+      const removed = source.slice(0, start) + source.slice(end)
+      const next = parser.parse(removed.slice(slide.start)).children.find(block => block.type !== 'definition')
+      // Removing the active line must not turn a previously literal settings
+      // comment into an active one. Retain an explicit default in that case.
+      if (next?.type === 'html' && settingsPattern.test(next.value.trim())) {
+        comment = '<!-- slidedash layout=auto spacing=comfortable -->'
+      }
+    }
+    return source.slice(0, start) + (comment ? comment + eol : '') + source.slice(end)
   }
   if (!comment) return source
-  const offset = contentStart(slide)
-  const start = Math.max(source.startsWith('\uFEFF') ? 1 : 0, source.lastIndexOf('\n', offset - 1) + 1)
-  const eol = source.includes('\r\n') ? '\r\n' : '\n'
-  return source.slice(0, start) + comment + eol + eol + source.slice(start)
+  const separatorEnd = source.slice(slide.start).match(/^[\t ]*(?:\r\n|\r|\n)/)?.[0].length ?? 0
+  const start = slide.start ? slide.start + separatorEnd : bom
+  const eol = source.match(/\r\n|\r|\n/)?.[0] ?? '\n'
+  return source.slice(0, start) + comment + eol + source.slice(start)
 }
 
 function trimImageBoundary(row: PhrasingContent[], leading: boolean): PhrasingContent[] {
@@ -151,8 +169,10 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
       }
       if (node.type !== 'paragraph' && node.type !== 'heading') return [node]
       if (!node.children.length) return [node]
-      return split(node.children).map(children => children[0].type === 'image'
-        ? { type: 'paragraph', children, position: node.position }
+      const rows = split(node.children)
+      return rows.map(children => children[0].type === 'image'
+        ? { type: 'paragraph', children, position: node.position,
+          data: { standaloneImage: node.type === 'paragraph' && rows.length === 1 } }
         : { ...node, children })
     })
   }

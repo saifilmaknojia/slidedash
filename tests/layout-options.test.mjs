@@ -23,7 +23,7 @@ test('layout settings affect only leading top-level directives and retain cursor
 
 test('controls replace a single directive without changing slide text or neighboring slides', () => {
   let source = '# First\n\n---\n\n## Second\n\nText'
-  const originalFirst = source.slice(0, source.indexOf('##'))
+  const originalFirst = source.slice(0, parseSlides(source)[1].start)
   source = setSlideOptions(source, parseSlides(source)[1], 'columns', 'compact')
   assert.ok(source.startsWith(originalFirst))
   assert.equal(parseSlides(source).length, 2)
@@ -67,4 +67,33 @@ test('compact increases usable space without reducing base body font and invalid
   assert.equal(dense.bodySize, normal.bodySize)
   assert.ok(dense.rowGap < normal.rowGap && dense.lineHeight < normal.lineHeight)
   assert.notEqual(slideFitKey(comfortable, 0, 'Arial', false), slideFitKey(compact, 0, 'Arial', false))
+})
+
+test('side image selection distinguishes authored inline images from standalone images', () => {
+  const [slide] = parseSlides('<!-- slidedash layout=image-left spacing=comfortable -->\n\n## Photos\n\nSee ![Icon](icon.png) here\n\n![Photo](photo.png)')
+  const regions = slideRegions(slide)
+  assert.equal(regions.columns[0][0].children[0].url, 'photo.png')
+  assert.ok(regions.columns[1].some(block => block.type === 'paragraph' && block.children[0]?.url === 'icon.png'))
+})
+
+test('settings round trip at slide boundaries with leading markers and every line ending', () => {
+  for (const eol of ['\n', '\r\n', '\r']) {
+    const source = '\uFEFF# First' + eol + eol + '---' + eol + eol + '<!-- column -->' + eol + eol + '## Second' + eol + eol + 'Body'
+    let changed = setSlideOptions(source, parseSlides(source)[1], 'columns', 'compact')
+    assert.equal(parseSlides(changed)[1].layout, 'columns')
+    assert.equal(parseSlides(changed)[0].layout, undefined)
+    changed = setSlideOptions(changed, parseSlides(changed)[1], 'image-right', 'comfortable')
+    changed = setSlideOptions(changed, parseSlides(changed)[1], 'auto', 'comfortable')
+    assert.equal(changed, source)
+  }
+})
+
+test('reset does not activate a second settings comment that was literal content', () => {
+  const second = '<!-- slidedash layout=image-right spacing=compact -->'
+  const source = directive + '\n\n' + second + '\n\n## Text'
+  const reset = setSlideOptions(source, parseSlides(source)[0], 'auto', 'comfortable')
+  const [slide] = parseSlides(reset)
+  assert.equal(slide.layout, 'auto')
+  assert.equal(slide.spacing, 'comfortable')
+  assert.ok(slide.blocks.some(block => block.type === 'html' && block.value === second))
 })

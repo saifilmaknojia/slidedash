@@ -54,7 +54,7 @@ export function slideRegions(slide: SlideData): { heading: RootContent[], column
     const split = Math.ceil(body.length / 2)
     return { heading, columns: [body.slice(0, split), body.slice(split)], media: -1 }
   }
-  const image = body.findIndex(block => block.type === 'paragraph' && block.children.length === 1 && block.children[0].type === 'image')
+  const image = body.findIndex(block => block.type === 'paragraph' && block.data?.standaloneImage === true)
   if (image < 0) return { heading, columns: [body], media: -1 }
   const picture = [body[image]]
   const text = body.filter((_, i) => i !== image)
