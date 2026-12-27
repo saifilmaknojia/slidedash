@@ -3,6 +3,7 @@ import { needsMarker } from './listMarker.ts'
 import { measurementHeight, measurementWidth, slideOverflows, withSlideCopies } from './slideFit.ts'
 import { slideRegions } from './layout.ts'
 import JSZip from 'jszip'
+import { transitionXml, type SlideTransition } from './transitions.ts'
 import PptxGenJS from 'pptxgenjs'
 import type { Nodes, Table } from 'mdast'
 import type { SlideData } from './slides'
@@ -180,7 +181,7 @@ export function presentation(slides: SlideData[], pages: Page[], cover: string, 
 
 // PptxGenJS 4.0.1 repeats paragraph properties for every styled run.
 // Keep the first set (including numbering) so later runs cannot cancel a bullet.
-export async function pptxFile(deck: PptxGenJS) {
+export async function pptxFile(deck: PptxGenJS, transition: SlideTransition = 'none') {
   const zip = await JSZip.loadAsync(await deck.write({ outputType: 'arraybuffer' }) as ArrayBuffer)
   for (const slide of zip.file(/^ppt\/slides\/slide\d+\.xml$/)) {
     const xml = await slide.async('string')
@@ -189,14 +190,15 @@ export async function pptxFile(deck: PptxGenJS) {
     let drawingId = 0
     const uniqueDrawings = xml.replace(/<p:cNvPr\b[^>]*>/g, tag =>
       tag.replace(/\bid="\d+"/, () => `id="${++drawingId}"`))
-    zip.file(slide.name, uniqueDrawings.replace(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/g, paragraph => {
+    const paragraphs = uniqueDrawings.replace(/<a:p(?:\s[^>]*)?>[\s\S]*?<\/a:p>/g, paragraph => {
       let first = true
       return paragraph.replace(/<a:pPr\b[^>]*(?:\/>|>[\s\S]*?<\/a:pPr>)/g, properties => {
         if (!first) return ''
         first = false
         return properties
       })
-    }))
+    })
+    zip.file(slide.name, paragraphs.replace('</p:clrMapOvr>', '</p:clrMapOvr>' + transitionXml(transition)))
   }
   return zip.generateAsync({ type: 'blob', mimeType: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' })
 }

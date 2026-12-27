@@ -15,6 +15,8 @@ import night from './night.svg?raw'
 import sample from './sample.md?raw'
 import sampleLandscape from './sample-landscape.png?inline'
 import { startDraft, type DraftSession } from './drafts'
+import { PlaybackSlide } from './PlaybackSlide'
+import { slideTransition, transitions } from './transitions'
 
 const artwork: Record<Preset, string> = { Minimal: dunes, Executive: desert, Midnight: night }
 const presetNames = Object.keys(artwork) as Preset[]
@@ -46,6 +48,8 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
   const [fits, setFits] = useState<SlideFit[]>([])
   const fitCache = useRef(new Map<string, SlideFit>())
   const [dark, setDark] = useState(restored?.dark ?? false)
+  const [transition, setTransition] = useState(slideTransition(restored?.transition))
+  const [playing, setPlaying] = useState(false)
   const [source, setSource] = useState(restored?.source ?? sample)
   const [filename, setFilename] = useState(restored?.filename ?? 'field-notes.md')
   const [selection, setSelection] = useState<{ slide: number } | { caret: number }>({ slide: restored?.slide ?? 0 })
@@ -118,13 +122,13 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
     if (!dirty || !session.available) return
     let cancelled = false
     setSaveStatus(loadingImages ? 'Loading images… Draft not saved yet.' : 'Saving draft…')
-    void session.save({ source, filename, theme, preset: themePreset, dark, slide: current }, images).then(() => {
+    void session.save({ source, filename, theme, preset: themePreset, dark, slide: current, transition }, images).then(() => {
       if (!cancelled && !loadingImages) setSaveStatus('Draft saved in this browser.')
     }).catch(() => {
       if (!cancelled) setSaveStatus('Draft not saved. Browser storage may be full or unavailable. Keep a copy of your Markdown.')
     })
     return () => { cancelled = true }
-  }, [session, source, filename, theme, themePreset, dark, current, images, dirty, loadingImages])
+  }, [session, source, filename, theme, themePreset, dark, current, transition, images, dirty, loadingImages])
 
   async function startFresh() {
     if (!window.confirm('Clear this tab’s draft and return to the sample deck?')) return
@@ -202,6 +206,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
 
   function startPlayback() {
     const dialog = playback.current!
+    setPlaying(true)
     dialog.showModal()
     // The modal already fills the viewport if native fullscreen is unavailable.
     if (document.fullscreenEnabled) void playbackScreen.current!.requestFullscreen().catch(() => {})
@@ -254,7 +259,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
         'Content may extend beyond the slide edge on slides ' + overflow.join(', ') + '. Export anyway?'
       )) return
       const deck = presentation(slides, pages, cover, theme)
-      setDownloadUrl(URL.createObjectURL(await pptxFile(deck)))
+      setDownloadUrl(URL.createObjectURL(await pptxFile(deck, transition)))
     } catch {
       setError('Could not export this presentation. Your Markdown is unchanged.')
     } finally {
@@ -321,6 +326,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
       setImageMessage('')
       setDownloadUrl('')
       setFilename(file.name)
+      setTransition('none')
       setSelection({ slide: 0 })
       setError('')
     } catch {
@@ -414,6 +420,12 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
           <span aria-live="polite">{slides.length ? current+1 : 0} / {slides.length}</span>
           <button aria-label="Next slide" disabled={current+1 >= slides.length} onClick={() => navigate(current + 1)}><Icon name="next"/></button>
         </div>
+        <div className="deck-controls">
+          <label>Deck transition <select aria-label="Deck transition" value={transition} disabled={loading || exporting}
+            onChange={event => { setTransition(slideTransition(event.target.value)); setDirty(true); setDownloadUrl('') }}>
+            {transitions.map(option => <option key={option} value={option}>{option[0].toUpperCase() + option.slice(1)}</option>)}
+          </select></label>
+        </div>
         <div className="layout-controls">
           <label>Layout <select aria-label="Layout" value={slides[current]?.layout ?? 'auto'} disabled={!slides.length || loading || exporting}
             onChange={event => changeLayout(event.target.value as SlideLayout, slides[current]?.spacing ?? 'comfortable')}>
@@ -498,11 +510,11 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
         event.preventDefault()
         stopPlayback()
       }}
-      onClose={() => previewButton.current?.focus({ preventScroll: true })}>
+      onClose={() => { setPlaying(false); previewButton.current?.focus({ preventScroll: true }) }}>
       <div ref={playbackScreen} className="playback-screen">
         <div className="canvas">
-          {slides.length > 0 && <div className="paper"><Slide key={current} index={current}
-            cover={cover} theme={theme} slide={slides[current]} scale={fits[current]?.scale} images={images}/></div>}
+          {playing && slides.length > 0 && <PlaybackSlide index={current} transition={transition}
+            cover={cover} theme={theme} slide={slides[current]} scale={fits[current]?.scale} images={images}/>}
         </div>
         <div className="bar">
           <button ref={exitPlayback} autoFocus onClick={stopPlayback}>Exit fullscreen</button>
