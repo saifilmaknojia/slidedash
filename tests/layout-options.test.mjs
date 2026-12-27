@@ -126,3 +126,15 @@ test('all rows of an authored heading remain together and in order in custom lay
   assert.deepEqual(regions.heading.map(block => block.type), ['heading', 'paragraph', 'heading'])
   assert.deepEqual(textBlocks(slide).map(block => block.text.map(run => run.text).join('')), ['Before', 'Icon', 'after', 'Photo', 'Body'])
 })
+
+test('decoded newlines do not change the authored line used to select a side image', () => {
+  for (const eol of ['\n', '\r\n', '\r']) {
+    for (const entity of ['&#10;', '&#13;', '&NewLine;']) {
+      for (const inline of ['![Icon](icon.png)' + entity + 'caption', entity + 'caption![Icon](icon.png)']) {
+        const source = '\uFEFF' + ['<!-- slidedash layout=image-left spacing=compact -->', '', '## Photos', '', inline, '', '![Photo](photo.png)'].join(eol)
+        const [slide] = parseSlides(source)
+        assert.equal(slideRegions(slide).columns[0][0].children[0].url, 'photo.png')
+      }
+    }
+  }
+})

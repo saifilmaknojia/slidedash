@@ -88,7 +88,7 @@ function trimImageBoundary(row: PhrasingContent[], leading: boolean): PhrasingCo
   return trimmed
 }
 
-function imageRows(root: ReturnType<typeof parser.parse>) {
+function imageRows(root: ReturnType<typeof parser.parse>, source: string) {
   const definitions = new Map<string, Definition>()
   function collect(node: Nodes) {
     if (node.type === 'definition' && !definitions.has(node.identifier)) {
@@ -110,7 +110,10 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
       if (node.position.end.line < firstLine || node.position.start.line > lastLine) return true
       if (node.type !== 'text') return false
       const startLine = node.position.start.line
-      return node.value.split(/\r\n|\r|\n/).every((text, index) => {
+      // Decoded entities such as &#10; can contain newlines that were not
+      // authored line breaks. Only source text determines line membership.
+      const authored = source.slice(node.position.start.offset, node.position.end.offset)
+      return authored.split(/\r\n|\r|\n/).every((text, index) => {
         const line = startLine + index
         return line < firstLine || line > lastLine || !text.trim()
       })
@@ -207,7 +210,7 @@ export function parseSlides(source: string): SlideData[] {
   let blocks: RootContent[] = []
   let start = 0
   const root = parser.parse(source)
-  const normalize = imageRows(root)
+  const normalize = imageRows(root, source.slice(bom))
   function appendSlide() {
     const directive = blocks[0]?.type === 'html' ? blocks[0] : undefined
     const settings = directive?.value.trim().match(settingsPattern)

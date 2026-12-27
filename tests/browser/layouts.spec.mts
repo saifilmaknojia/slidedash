@@ -228,3 +228,18 @@ test('an image within the leading heading stays between its heading fragments', 
   expect(xml.indexOf('<a:t>Before</a:t>')).toBeLessThan(xml.indexOf('descr="Icon"'))
   expect(xml.indexOf('descr="Icon"')).toBeLessThan(xml.indexOf('<a:t>after</a:t>'))
 })
+
+test('an encoded newline next to an inline icon does not select it as the side photo', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('<!-- slidedash layout=image-left spacing=compact -->\n\n## Photos\n\n![Icon](icon.png)&#10;caption\n\n![Photo](photo.png)')
+  const png = await page.evaluate(() => document.createElement('canvas').toDataURL().split(',')[1])
+  await page.locator('input[type=file][multiple]').setInputFiles(['icon.png', 'photo.png'].map(name => ({ name, mimeType: 'image/png', buffer: Buffer.from(png, 'base64') })))
+  await expect(preview(page).locator('.media').getByRole('img', { name: 'Photo', exact: true })).toBeVisible()
+  await expect(preview(page).locator('.slide-column:not(.media)').getByRole('img', { name: 'Icon', exact: true })).toBeVisible()
+  const zip = await exported(page)
+  const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+  const pics = [...xml.matchAll(/<p:pic>[^]*?<\/p:pic>/g)].map(match => match[0])
+  expect(pics[0]).toContain('descr="Photo"')
+  expect(pics[1]).toContain('descr="Icon"')
+  expect(xml).toContain('caption')
+})
