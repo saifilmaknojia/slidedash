@@ -1,4 +1,5 @@
 import type { SlideData } from './slides'
+import { featuredBlocks } from './layout.ts'
 
 export const measurementWidth = 1280
 export const measurementHeight = 720
@@ -36,8 +37,11 @@ export function withSlideCopies<T>(slides: Iterable<Element>, read: (slide: HTML
 
 export function slideFitKey(slide: SlideData, index: number, font: string, cover: boolean) {
   // Source offsets change when earlier slides are edited, but don't affect layout.
+  // Authored grouping can affect emphasis, so mark the selected nodes before
+  // stripping positions. The signature includes nested blocks without offsets.
+  const featured = new Set(featuredBlocks(slide))
   return JSON.stringify([index === 0, cover && index === 0, font, slide.layout, slide.spacing, slide.columnBreak, slide.leadingHeading, slide.blocks],
-    (key, value) => key === 'position' ? undefined : value)
+    (key, value) => key === 'position' ? undefined : featured.has(value) ? { ...value, featured: true } : value)
 }
 
 export function slideOverflows(slide: HTMLElement) {

@@ -122,4 +122,26 @@ for (const layout of ['quote', 'number']) for (const nested of [false, true]) {
       expect(xml).toContain('Icon')
     }
   })
+
+  test(`${layout} remeasures when blank-line edits change featured grouping, nested: ${nested}`, async ({ page }) => {
+    await page.addInitScript(() => {
+      const clone = Element.prototype.cloneNode
+      Element.prototype.cloneNode = function (deep) {
+        if (this.matches('nav .slide')) document.documentElement.dataset.slideClones =
+          String(Number(document.documentElement.dataset.slideClones ?? 0) + 1)
+        return clone.call(this, deep)
+      }
+    })
+    await page.goto('/')
+    const prefix = nested ? '> ' : ''
+    await editor(page).fill(`${prefix}42\n\n${prefix}![Icon](icon.png)\n\n${prefix}percent`)
+    await page.getByLabel('Layout', { exact: true }).selectOption(layout)
+    await expect(preview(page).locator('.featured')).toHaveCount(1)
+    const source = await editor(page).inputValue()
+    const clones = () => page.locator('html').getAttribute('data-slide-clones').then(Number)
+    const before = await clones()
+    await editor(page).fill(source.replaceAll(`\n\n${prefix}`, `\n${prefix}`))
+    await expect(preview(page).locator('.featured')).toHaveText(['42', 'percent'])
+    expect(await clones()).toBe(before + 1)
+  })
 }

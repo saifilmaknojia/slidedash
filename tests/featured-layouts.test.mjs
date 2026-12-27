@@ -72,3 +72,17 @@ test('all fragments of a selected heading or paragraph share emphasis at any sou
     assert.equal(textBlocks(slide).length, 5)
   }
 })
+
+test('fit keys track featured grouping but ignore unrelated source offset changes', () => {
+  for (const layout of ['quote', 'number']) for (const prefix of ['', '> ']) {
+    const separate = `<!-- slidedash layout=${layout} spacing=comfortable -->\n\n${prefix}42\n\n${prefix}![Icon](icon.png)\n\n${prefix}percent`
+    const joined = separate.replaceAll(`\n\n${prefix}`, `\n${prefix}`)
+    const [before] = parseSlides(separate), [after] = parseSlides(joined)
+    assert.equal(featuredBlocks(before).length, 1)
+    assert.equal(featuredBlocks(after).length, 2)
+    assert.notEqual(slideFitKey(before, 0, 'Arial', false), slideFitKey(after, 0, 'Arial', false))
+    const earlier = parseSlides('Earlier\n\n---\n\n' + joined)[1]
+    const shifted = parseSlides('Earlier slide has more text\n\n---\n\n' + joined)[1]
+    assert.equal(slideFitKey(earlier, 1, 'Arial', false), slideFitKey(shifted, 1, 'Arial', false))
+  }
+})
