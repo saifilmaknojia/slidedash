@@ -87,5 +87,21 @@ Bring a camera and a paper map.
 
 Try **Theme**, fullscreen **Preview**, and editable PowerPoint **Export**.
 
+---
+
+<!-- slidedash layout=quote spacing=comfortable -->
+
+> Leave no trace. Take your memories home.
+
+— A reminder for the trail
+
+---
+
+<!-- slidedash layout=number spacing=comfortable -->
+
+# 3
+
+Short hikes, one memorable weekend.
+
 [park-guide]: https://www.nps.gov/jotr/planyourvisit/ "Joshua Tree visitor guide"
 [desert]: sample-landscape.png

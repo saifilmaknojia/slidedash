@@ -8,8 +8,8 @@ SlideDash is a browser workspace for turning Markdown into slides. Write, paste
 or open a local `.md` file. Separate slides with `---` on its own line.
 Markdown, local images, and PowerPoint generation stay in your browser.
 Edits are saved locally so refreshing restores the current tab's draft.
-The nine-slide sample demonstrates tables, links, a bundled desert image,
-section and column layouts, image beside text, Compact spacing, nested lists,
+The eleven-slide sample demonstrates tables, links, a bundled desert image,
+section, column, Quote and Big number layouts, image beside text, Compact spacing, nested lists,
 formatting, code, line breaks, and a horizontal rule.
 Its image is available immediately without loading anything from an external host.
 
@@ -24,6 +24,13 @@ Use **Layout** above the preview to change the selected slide:
 - **Image left / Image right** places the first standalone image beside the
   remaining text. Inline images and additional images stay with the text. Until a standalone image is added,
   the text uses the full width. Pictures retain their aspect ratio without cropping.
+- **Quote** centers the content and enlarges the first text paragraph in italic.
+  Markdown blockquotes work too. An optional heading stays above it; use a
+  separate paragraph for attribution. If there is no text paragraph, the first
+  heading is emphasized instead.
+- **Big number** centers the content and enlarges the first heading or text
+  paragraph in the theme's accent color. Put the value there (such as `42%`),
+  followed by a caption. The value stays editable text; it needn't be a number.
 
 **Spacing → Compact** reduces slide padding, heading size and gaps, and line
 spacing. It keeps the same base body font size and the existing 80% minimum
@@ -54,6 +61,28 @@ Only the exact supported leading settings comment and top-level column marker
 are interpreted. Comments inside code or nested blocks keep their literal behavior.
 Selecting Automatic and Comfortable resets the slide; normally this removes
 the settings comment.
+
+The final two sample slides demonstrate the new layouts. For example:
+
+```markdown
+<!-- slidedash layout=quote spacing=comfortable -->
+
+> Leave no trace. Take your memories home.
+
+— A reminder for the trail
+
+---
+
+<!-- slidedash layout=number spacing=comfortable -->
+
+# 42%
+
+Less time planning, more time exploring.
+```
+
+Quote and Big number keep every block in its original order. Images, lists and
+tables remain available; they aren't promoted as featured text. Both layouts
+support Compact spacing, normal overflow warnings and editable PowerPoint export.
 
 ## Draft recovery
 

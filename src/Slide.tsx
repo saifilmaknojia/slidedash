@@ -3,24 +3,25 @@ import { needsMarker } from './listMarker'
 import type { Nodes } from 'mdast'
 import { Fragment, memo, type ReactNode } from 'react'
 import type { SlideData } from './slides'
-import { layoutFor, page, slideRegions } from './layout'
+import { featuredBlocks, layoutFor, page, slideRegions } from './layout'
 import { imageKey, slideImageSources, type SlideImages } from './images'
 import { safeLink } from './links'
 import { highlightedCode } from './highlight'
 
 // Render children recursively so a list item can contain a paragraph with bold text.
 function renderBlock(node: Nodes, images: SlideImages | undefined, imageHeight: number,
-  parent: Nodes['type'] = 'root', leadingHeading = false, interactive = true, theme: Theme = presets[defaultPreset], containedImage = false): ReactNode {
+  parent: Nodes['type'] = 'root', leadingHeading = false, interactive = true, theme: Theme = presets[defaultPreset], containedImage = false,
+  featured?: ReadonlySet<Nodes>): ReactNode {
   const content = 'children' in node && node.type !== 'table'
-    ? node.children.map((child, i) => <Fragment key={i}>{renderBlock(child, images, imageHeight, node.type, false, interactive, theme, containedImage)}</Fragment>)
+    ? node.children.map((child, i) => <Fragment key={i}>{renderBlock(child, images, imageHeight, node.type, false, interactive, theme, containedImage, featured)}</Fragment>)
     : null
 
   switch (node.type) {
     case 'heading': {
       const Heading = `h${node.depth}` as const
-      return <Heading className={leadingHeading ? 'leading-heading' : undefined}>{content}</Heading>
+      return <Heading className={[leadingHeading ? 'leading-heading' : '', featured?.has(node) ? 'featured' : ''].filter(Boolean).join(' ') || undefined}>{content}</Heading>
     }
-    case 'paragraph': return <p>{content}</p>
+    case 'paragraph': return <p className={featured?.has(node) ? 'featured' : undefined}>{content}</p>
     case 'strong': return <strong>{content}</strong>
     case 'emphasis': return <em>{content}</em>
     case 'link': {
@@ -79,6 +80,7 @@ interface SlideProps {
 export const Slide = memo(function Slide({ slide, index, cover, theme = presets[defaultPreset], scale = 1, images, interactive = true }: SlideProps) {
   const layout = layoutFor(slide, index, Boolean(cover))
   const regions = slideRegions(slide)
+  const featured = new Set(featuredBlocks(slide))
   const imageCount = slideImageSources(slide).length
   const onlyImages = slide.blocks.every(block => block.type === 'paragraph' && block.children[0]?.type === 'image')
   const imageBudget = onlyImages ? layout.height - layout.rowGap * (imageCount - 1) : layout.height * .72
@@ -97,6 +99,7 @@ export const Slide = memo(function Slide({ slide, index, cover, theme = presets[
     '--slide-font': theme.font,
     '--slide-scale': scale,
     '--heading-size': 'calc(' + layout.headingSize + 'cqw * var(--slide-scale))',
+    '--feature-size': 'calc(' + layout.featureSize + 'cqw * var(--slide-scale))',
     '--heading-gap': layout.headingGap + 'cqw',
     '--row-gap': layout.rowGap + 'cqw',
     '--code-padding-y': (slide.spacing === 'compact' ? 1 : 1.6) + 'cqw',
@@ -105,12 +108,12 @@ export const Slide = memo(function Slide({ slide, index, cover, theme = presets[
 
   const render = (blocks: typeof slide.blocks, media = false) => blocks.map((block, i) => <Fragment key={i}>
     {renderBlock(block, images, imageHeight, 'root', regions.heading.includes(block)
-      || slide.leadingHeading?.blockIndices.some(index => slide.blocks[index] === block), interactive, theme, media)}
+      || slide.leadingHeading?.blockIndices.some(index => slide.blocks[index] === block), interactive, theme, media, featured)}
   </Fragment>)
 
   return <div className={'slide ' + (layout.illustrated ? 'cover' : layout.kind)} data-layout={slide.layout ?? 'auto'} data-spacing={slide.spacing ?? 'comfortable'} style={style}>
     {render(regions.heading)}
-    {slide.layout && slide.layout !== 'auto' ? <div className="slide-columns"
+    {slide.layout && ['columns', 'image-left', 'image-right'].includes(slide.layout) ? <div className="slide-columns"
       style={{ minHeight: regions.columns.some(column => column.length) ? '1em' : 0 }}>
       {regions.columns.map((column, i) => <div key={i} className={'slide-column' + (i === regions.media ? ' media' : '')}>
         {render(column, i === regions.media)}

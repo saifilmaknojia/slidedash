@@ -85,6 +85,8 @@ export interface Box {
   charSpacing: number
   heading: boolean
   code: boolean
+  align?: 'left' | 'center' | 'right'
+  featured?: 'quote' | 'number'
   margin?: [number, number, number, number]
   image?: { data: string, alt: string }
   table?: { rowHeights: number[], columnWidths: number[], margin: [number, number, number, number], border: number }
@@ -118,7 +120,7 @@ export function presentation(slides: SlideData[], pages: Page[], cover: string, 
     const blocks = textBlocks(slide, theme)
     if (blocks.length !== boxes.length) throw new Error('Unexpected slide structure')
     blocks.forEach(({ text, bullet, rule, table }, j) => {
-      const { x, y, w, h, fontSize, lineSpacing, fontFace, charSpacing, heading, code, image } = boxes[j]
+      const { x, y, w, h, fontSize, lineSpacing, fontFace, charSpacing, heading, code, image, featured } = boxes[j]
       if (image) {
         out.addImage({ ...image, altText: image.alt, x, y, w, h })
         return
@@ -156,7 +158,8 @@ export function presentation(slides: SlideData[], pages: Page[], cover: string, 
       const literal = start !== undefined && (start < 1 || start > 32767)
       const indent = bullet ? fontSize * 1.5 : 0
       // A wrapped line within a list item is a continuation, not a new bullet.
-      const coloredText = text.map(run => ({ ...run, options: { color: code || section ? paper : ink, ...run.options } }))
+      const color = featured === 'number' ? accent : code || section ? paper : ink
+      const coloredText = text.map(run => ({ ...run, options: { color, ...run.options } }))
       const content: PptxGenJS.TextProps[] = bullet || code ? coloredText.flatMap(run => (run.text ?? '').split('\n').map((part, index) => ({
         text: part, options: { ...run.options, softBreakBefore: index > 0 },
       }))) : coloredText
@@ -164,10 +167,10 @@ export function presentation(slides: SlideData[], pages: Page[], cover: string, 
       out.addText(content, {
         x: x - indent / 72, y, w: w + indent / 72, h,
         objectName: heading ? 'Heading' : code ? 'Code' : 'Text',
-        align: section ? 'center' : 'left', valign: 'top',
+        align: boxes[j].align ?? (section ? 'center' : 'left'), valign: 'top',
         fontFace: code ? mono : fontFace, charSpacing,
-        bold: heading, fontSize, lineSpacing, paraSpaceAfter: 0, paraSpaceBefore: 0,
-        color: code || section ? paper : ink,
+        bold: featured ? featured === 'number' : heading, italic: featured === 'quote', fontSize, lineSpacing, paraSpaceAfter: 0, paraSpaceBefore: 0,
+        color,
         // PptxGenJS 4.0.1 uses left, right, bottom, top for text boxes.
         margin: code ? boxes[j].margin ?? [19.2, 19.2, 15.36, 15.36] : 0,
         fill: code ? { color: ink } : undefined,
@@ -234,6 +237,9 @@ export function measure(strip: HTMLElement): Page[] {
           fontFace: style.fontFamily.split(',')[0].trim().replace(/["']/g, ''),
           charSpacing: (parseFloat(style.letterSpacing) || 0) * points,
           heading: el.matches('h1,h2,h3,h4,h5,h6'), code: el.matches('pre'),
+          align: style.textAlign === 'center' ? 'center' as const : style.textAlign === 'right' ? 'right' as const : 'left' as const,
+          featured: el.classList.contains('featured') && (copy.dataset.layout === 'quote' || copy.dataset.layout === 'number')
+            ? copy.dataset.layout : undefined,
           margin: el.matches('pre') ? [style.paddingLeft, style.paddingRight, style.paddingBottom, style.paddingTop]
             .map(value => parseFloat(value) * points) as [number, number, number, number] : undefined,
           image: img ? { data: img.src, alt: img.alt } : undefined,

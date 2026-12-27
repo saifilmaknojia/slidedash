@@ -433,6 +433,8 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
             <option value="columns">Two columns</option>
             <option value="image-left">Image left</option>
             <option value="image-right">Image right</option>
+            <option value="quote">Quote</option>
+            <option value="number">Big number</option>
           </select></label>
           <label>Spacing <select aria-label="Spacing" value={slides[current]?.spacing ?? 'comfortable'} disabled={!slides.length || loading || exporting}
             onChange={event => changeLayout(slides[current]?.layout ?? 'auto', event.target.value as SlideSpacing)}>
@@ -440,6 +442,8 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
             <option value="compact">Compact</option>
           </select></label>
           {slides[current]?.layout?.startsWith('image-') && slideRegions(slides[current]).media < 0 && <span>Add an image to place beside the text.</span>}
+          {slides[current]?.layout === 'quote' && <span>The first text paragraph is the quote; add attribution in a separate paragraph.</span>}
+          {slides[current]?.layout === 'number' && <span>Put the number in the first heading or text paragraph, then add a caption.</span>}
         </div>
         <div className="overflow-warning" aria-live="polite">
           {fits[current]?.overflows && 'Content doesn’t fit. Scroll to see the rest or shorten this slide.'}

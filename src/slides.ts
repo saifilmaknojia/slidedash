@@ -32,9 +32,9 @@ export interface SlideData {
   columnBreak?: number
 }
 
-export type SlideLayout = 'auto' | 'columns' | 'image-left' | 'image-right'
+export type SlideLayout = 'auto' | 'columns' | 'image-left' | 'image-right' | 'quote' | 'number'
 export type SlideSpacing = 'comfortable' | 'compact'
-const settingsPattern = /^<!-- slidedash layout=(auto|columns|image-left|image-right) spacing=(comfortable|compact) -->$/
+const settingsPattern = /^<!-- slidedash layout=(auto|columns|image-left|image-right|quote|number) spacing=(comfortable|compact) -->$/
 export interface SourceEdit { start: number, end: number, text: string }
 
 /** Settings are plain Markdown comments, changed only on the selected slide. */

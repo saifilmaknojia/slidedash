@@ -30,7 +30,7 @@ No account, backend, database or AI service is required.
 
 ## Markdown images
 
-The nine-slide starter deck includes a bundled PNG of the existing desert
+The eleven-slide starter deck includes a bundled PNG of the existing desert
 illustration, initialized as a local attachment. It demonstrates images without
 external requests alongside tables, hyperlinks, section layouts, nested lists,
 inline and fenced code, emphasis, hard line breaks, and a horizontal rule.
@@ -82,7 +82,7 @@ syntax retain their previous literal Markdown behavior.
 
 ## Per-slide layouts
 
-The preview controls choose Automatic, Two columns, Image left/right and
+The preview controls choose Automatic, Two columns, Image left/right, Quote, Big number and
 Comfortable/Compact spacing for the selected slide. Settings live in an exact
 leading Markdown comment, so they survive imports and refresh without another
 persistence model. A standalone top-level `<!-- column -->` optionally selects
@@ -95,6 +95,15 @@ retains full width. Shared region ordering drives preview and editable export.
 Images use contain geometry, with actual painted bounds measured for PowerPoint.
 Compact reduces padding, heading size, gaps and line height, retaining base body
 font size. Browser measurement checks each column and code box for overflow.
+
+Quote centers the slide and enlarges its first text paragraph in italic, including
+paragraphs inside Markdown blockquotes. An optional heading remains separate;
+if no text paragraph exists, the first heading is emphasized. Big number centers
+the slide and enlarges its first heading or text paragraph in the accent color.
+Remaining content stays in document order, including images, lists and tables.
+Neither layout parses values or invents content. Compact spacing and the usual
+fit/overflow rules apply. Browser-measured alignment, size and emphasis drive
+editable PowerPoint export. The final two sample slides demonstrate these layouts.
 
 ## Deck transitions
 
