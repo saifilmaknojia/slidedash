@@ -35,9 +35,13 @@ export interface SlideData {
 export type SlideLayout = 'auto' | 'columns' | 'image-left' | 'image-right'
 export type SlideSpacing = 'comfortable' | 'compact'
 const settingsPattern = /^<!-- slidedash layout=(auto|columns|image-left|image-right) spacing=(comfortable|compact) -->$/
+export interface SourceEdit { start: number, end: number, text: string }
 
 /** Settings are plain Markdown comments, changed only on the selected slide. */
 export function setSlideOptions(source: string, slide: SlideData, layout: SlideLayout, spacing: SlideSpacing) {
+  const replace = (start: number, end: number, text: string) => ({
+    source: source.slice(0, start) + text + source.slice(end), edit: { start, end, text } as SourceEdit | null,
+  })
   let comment = layout === 'auto' && spacing === 'comfortable' ? ''
     : `<!-- slidedash layout=${layout} spacing=${spacing} -->`
   const bom = source.startsWith('\uFEFF') ? 1 : 0
@@ -62,13 +66,13 @@ export function setSlideOptions(source: string, slide: SlideData, layout: SlideL
         comment = '<!-- slidedash layout=auto spacing=comfortable -->'
       }
     }
-    return source.slice(0, start) + (comment ? comment + eol : separator) + source.slice(end)
+    return replace(start, end, comment ? comment + eol : separator)
   }
-  if (!comment) return source
+  if (!comment) return { source, edit: null as SourceEdit | null }
   const separatorEnd = source.slice(slide.start).match(/^[\t ]*(?:\r\n|\r|\n)/)?.[0].length ?? 0
   const start = slide.start ? slide.start + separatorEnd : bom
   const eol = source.match(/\r\n|\r|\n/)?.[0] ?? '\n'
-  return source.slice(0, start) + comment + eol + source.slice(start)
+  return replace(start, start, comment + eol)
 }
 
 function trimImageBoundary(row: PhrasingContent[], leading: boolean): PhrasingContent[] {
@@ -289,6 +293,16 @@ export function slideAtCaret(slides: SlideData[], caret: number) {
 export function selectionCaret(field: Pick<HTMLTextAreaElement,
   'selectionStart' | 'selectionEnd' | 'selectionDirection'>) {
   return field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd
+}
+
+/** Map a caret/range through the single contiguous edit made by the controls. */
+export function selectionAfterEdit(edit: SourceEdit, start: number, end: number) {
+  const delta = edit.text.length - (edit.end - edit.start)
+  const map = (offset: number, rangeEnd = false) => {
+    if (offset < edit.start || (rangeEnd && start !== end && offset === edit.start)) return offset
+    return offset >= edit.end ? offset + delta : edit.start + edit.text.length
+  }
+  return { selectionStart: map(start), selectionEnd: map(end, true) }
 }
 
 // The separator offset is useful for navigation. Editing starts at the first visible block.

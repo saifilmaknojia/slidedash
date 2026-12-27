@@ -258,3 +258,36 @@ test('resetting layout settings preserves quoted content after a reference defin
   expect(zip.file(/^ppt\/slides\/slide\d+\.xml$/)).toHaveLength(1)
   expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).toContain('Camera notes')
 })
+
+for (const selectedRange of [false, true]) {
+  test(`layout controls preserve the editor selection without stealing focus, range: ${selectedRange}`, async ({ page }) => {
+    await page.goto('/')
+    const source = '## First\n\nAlpha target\n\n---\n\n## Last\n\nOmega untouched'
+    await editor(page).fill(source)
+    await editor(page).focus()
+    await editor(page).press('Control+Home')
+    await editor(page).press('ArrowDown')
+    await editor(page).press('ArrowDown')
+    for (let i = 0; i < (selectedRange ? 5 : 2); i++) await editor(page).press('ArrowRight')
+    if (selectedRange) for (let i = 0; i < 5; i++) await editor(page).press('Shift+ArrowLeft')
+    await expect(page.getByRole('button', { name: 'Slide 1', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    for (const [label, option] of [['Layout', 'columns'], ['Spacing', 'compact'], ['Layout', 'auto'], ['Spacing', 'comfortable'], ['Spacing', 'comfortable']]) {
+      const control = page.getByLabel(label, { exact: true })
+      await control.focus()
+      await control.selectOption(option)
+      await expect(control).toBeFocused()
+      const selection = await editor(page).evaluate(el => {
+        const field = el as HTMLTextAreaElement
+        return { start: field.selectionStart, end: field.selectionEnd, direction: field.selectionDirection, text: field.value }
+      })
+      const start = selection.text.indexOf('Alpha')
+      expect(selection.start).toBe(selectedRange ? start : start + 2)
+      expect(selection.end).toBe(selectedRange ? start + 5 : start + 2)
+      if (selectedRange) expect(selection.direction).toBe('backward')
+    }
+    await expect(editor(page)).toHaveValue(source)
+    await editor(page).focus()
+    await editor(page).pressSequentially('Z')
+    await expect(editor(page)).toHaveValue(source.replace('Alpha', selectedRange ? 'Z' : 'AlZpha'))
+  })
+}

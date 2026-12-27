@@ -1,11 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { parseSlides, setSlideOptions, contentStart } from '../src/slides.ts'
+import { parseSlides, setSlideOptions as changeSlideOptions, contentStart, selectionAfterEdit } from '../src/slides.ts'
 import { layoutFor, slideRegions } from '../src/layout.ts'
 import { slideFitKey } from '../src/slideFit.ts'
 import { textBlocks } from '../src/powerpoint.ts'
 
 const directive = '<!-- slidedash layout=columns spacing=compact -->'
+const setSlideOptions = (...args) => changeSlideOptions(...args).source
 
 test('layout settings affect only leading top-level directives and retain cursor offsets', () => {
   const source = '\uFEFF' + directive + '\r\n\r\n## First\r\n\r\nLeft\r\n\r\n<!-- column -->\r\n\r\nRight\r\n\r\n---\r\n\r\n## Next'
@@ -154,4 +155,22 @@ test('reset keeps quoted slide content separate from a preceding link definition
       assert.equal(setSlideOptions(updated, parseSlides(updated)[0], 'auto', 'comfortable'), reset)
     }
   }
+})
+
+test('editor selections follow inserted, replaced and removed settings lines', () => {
+  const source = '## First\n\nAlpha\n\n---\n\n## Second\n\nOmega'
+  const changed = changeSlideOptions(source, parseSlides(source)[0], 'columns', 'compact')
+  const start = source.indexOf('Alpha'), next = changed.source.indexOf('Alpha')
+  assert.deepEqual(selectionAfterEdit(changed.edit, start + 2, start + 2), { selectionStart: next + 2, selectionEnd: next + 2 })
+  assert.deepEqual(selectionAfterEdit(changed.edit, start, start + 5), { selectionStart: next, selectionEnd: next + 5 })
+  assert.deepEqual(selectionAfterEdit(changed.edit, 0, 0), { selectionStart: changed.source.indexOf('## First'), selectionEnd: changed.source.indexOf('## First') })
+  const reset = changeSlideOptions(changed.source, parseSlides(changed.source)[0], 'auto', 'comfortable')
+  assert.equal(reset.source, source)
+  assert.deepEqual(selectionAfterEdit(reset.edit, next, next + 5), { selectionStart: start, selectionEnd: start + 5 })
+  assert.equal(changeSlideOptions(source, parseSlides(source)[0], 'auto', 'comfortable').edit, null)
+  const marker = '<!-- column -->\n\n## First\n\nBody'
+  const inserted = changeSlideOptions(marker, parseSlides(marker)[0], 'columns', 'compact')
+  assert.deepEqual(selectionAfterEdit(inserted.edit, 0, 0), {
+    selectionStart: inserted.source.indexOf('<!-- column -->'), selectionEnd: inserted.source.indexOf('<!-- column -->'),
+  })
 })
