@@ -36,8 +36,13 @@ export function withSlideCopies<T>(slides: Iterable<Element>, read: (slide: HTML
 
 export function slideFitKey(slide: SlideData, index: number, font: string, cover: boolean) {
   // Source offsets change when earlier slides are edited, but don't affect layout.
-  return JSON.stringify([index === 0, cover && index === 0, font, slide.leadingHeading, slide.blocks],
+  return JSON.stringify([index === 0, cover && index === 0, font, slide.layout, slide.spacing, slide.columnBreak, slide.leadingHeading, slide.blocks],
     (key, value) => key === 'position' ? undefined : value)
+}
+
+export function slideOverflows(slide: HTMLElement) {
+  return [slide, ...slide.querySelectorAll('pre,.slide-column')].some(element =>
+    element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1)
 }
 
 export function measureSlideFits(strip: HTMLElement, keys: string[], previous: ReadonlyMap<string, SlideFit>) {
@@ -45,8 +50,7 @@ export function measureSlideFits(strip: HTMLElement, keys: string[], previous: R
   const missing = keys.flatMap((key, index) => previous.has(key) ? [] : [index])
   const measured = missing.length ? withSlideCopies(missing.map(index => thumbnails[index]), slide => fitSlide(scale => {
     slide.style.setProperty('--slide-scale', String(scale))
-    return [slide, ...slide.querySelectorAll('pre')].some(element =>
-      element.scrollHeight > element.clientHeight + 1 || element.scrollWidth > element.clientWidth + 1)
+    return slideOverflows(slide)
   })) : []
   let nextMeasurement = 0
   return new Map(keys.map(key => [key, previous.get(key) ?? measured[nextMeasurement++]]))

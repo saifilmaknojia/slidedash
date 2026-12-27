@@ -6,6 +6,10 @@ import { gfmTable } from 'micromark-extension-gfm-table'
 import { gfmAutolinkLiteral } from 'micromark-extension-gfm-autolink-literal'
 import { unified, type Plugin } from 'unified'
 
+declare module 'mdast' {
+  interface ParagraphData { standaloneImage?: boolean }
+}
+
 // Enable only the syntax our preview and exporter support. Full GFM also
 // consumes task markers and footnotes that should retain their literal syntax.
 const supportedSyntax: Plugin = function () {
@@ -21,7 +25,54 @@ export interface SlideData {
   /** Editor offset immediately after the preceding separator, or zero at the start. */
   start: number
   blocks: RootContent[]
-  leadingHeading?: { depth: number, blockIndices: number[], standalone: boolean }
+  leadingHeading?: { depth: number, blockIndices: number[], rowIndices?: number[], standalone: boolean }
+  layout?: SlideLayout
+  spacing?: SlideSpacing
+  settingsRange?: { start: number, end: number }
+  columnBreak?: number
+}
+
+export type SlideLayout = 'auto' | 'columns' | 'image-left' | 'image-right'
+export type SlideSpacing = 'comfortable' | 'compact'
+const settingsPattern = /^<!-- slidedash layout=(auto|columns|image-left|image-right) spacing=(comfortable|compact) -->$/
+export interface SourceEdit { start: number, end: number, text: string }
+
+/** Settings are plain Markdown comments, changed only on the selected slide. */
+export function setSlideOptions(source: string, slide: SlideData, layout: SlideLayout, spacing: SlideSpacing) {
+  const replace = (start: number, end: number, text: string) => ({
+    source: source.slice(0, start) + text + source.slice(end), edit: { start, end, text } as SourceEdit | null,
+  })
+  let comment = layout === 'auto' && spacing === 'comfortable' ? ''
+    : `<!-- slidedash layout=${layout} spacing=${spacing} -->`
+  const bom = source.startsWith('\uFEFF') ? 1 : 0
+  let separator = ''
+  if (slide.settingsRange) {
+    let { start, end } = slide.settingsRange
+    while (start > bom && !/[\r\n]/.test(source[start - 1])) start--
+    while (/[\t ]/.test(source[end] ?? '') && end < source.length) end++
+    const eol = source.slice(end).match(/^(?:\r\n|\r|\n)/)?.[0] ?? ''
+    end += eol.length
+    if (!comment) {
+      const before = source.slice(0, start)
+      const previous = parser.parse(before).children.at(-1)
+      // Without a blank line, quoted content after a reference definition can
+      // become its optional title instead of remaining visible slide content.
+      if (previous?.type === 'definition' && previous.position?.end.line === before.split(/\r\n|\r|\n/).length - 1) separator = eol
+      const removed = before + separator + source.slice(end)
+      const next = parser.parse(removed.slice(slide.start)).children.find(block => block.type !== 'definition')
+      // Removing the active line must not turn a previously literal settings
+      // comment into an active one. Retain an explicit default in that case.
+      if (next?.type === 'html' && settingsPattern.test(next.value.trim())) {
+        comment = '<!-- slidedash layout=auto spacing=comfortable -->'
+      }
+    }
+    return replace(start, end, comment ? comment + eol : separator)
+  }
+  if (!comment) return { source, edit: null as SourceEdit | null }
+  const separatorEnd = source.slice(slide.start).match(/^[\t ]*(?:\r\n|\r|\n)/)?.[0].length ?? 0
+  const start = slide.start ? slide.start + separatorEnd : bom
+  const eol = source.match(/\r\n|\r|\n/)?.[0] ?? '\n'
+  return replace(start, start, comment + eol)
 }
 
 function trimImageBoundary(row: PhrasingContent[], leading: boolean): PhrasingContent[] {
@@ -47,7 +98,7 @@ function trimImageBoundary(row: PhrasingContent[], leading: boolean): PhrasingCo
   return trimmed
 }
 
-function imageRows(root: ReturnType<typeof parser.parse>) {
+function imageRows(root: ReturnType<typeof parser.parse>, source: string) {
   const definitions = new Map<string, Definition>()
   function collect(node: Nodes) {
     if (node.type === 'definition' && !definitions.has(node.identifier)) {
@@ -56,6 +107,29 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
     if ('children' in node) node.children.forEach(collect)
   }
   collect(root)
+
+  function standaloneImage(children: PhrasingContent[], picture: PhrasingContent): boolean {
+    const position = picture.position
+    if (!position) return false
+    const firstLine = position.start.line, lastLine = position.end.line
+    // Markdown can put several authored lines in one paragraph. Ignore soft
+    // breaks/formatting, but reject any visible sibling on the image's line.
+    function clearLine(node: PhrasingContent): boolean {
+      if ('children' in node) return node.children.every(clearLine)
+      if (node.type === 'break' || !node.position || node.position === position) return true
+      if (node.position.end.line < firstLine || node.position.start.line > lastLine) return true
+      if (node.type !== 'text') return false
+      const startLine = node.position.start.line
+      // Decoded entities such as &#10; can contain newlines that were not
+      // authored line breaks. Only source text determines line membership.
+      const authored = source.slice(node.position.start.offset, node.position.end.offset)
+      return authored.split(/\r\n|\r|\n/).every((text, index) => {
+        const line = startLine + index
+        return line < firstLine || line > lastLine || !text.trim()
+      })
+    }
+    return children.every(clearLine)
+  }
 
   // Resolve references across the whole document, including links inside cells.
   function references(node: Nodes, inTable = false): Nodes {
@@ -87,7 +161,7 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
     for (let child of children) {
       if (child.type === 'imageReference') {
         const definition = definitions.get(child.identifier)
-        if (definition) child = { type: 'image', url: definition.url, alt: child.alt }
+        if (definition) child = { type: 'image', url: definition.url, alt: child.alt, position: child.position }
       }
       const parts = child.type === 'strong' || child.type === 'emphasis' || child.type === 'link' || child.type === 'linkReference'
         ? split(child.children).map(row => row[0].type === 'image' ? row[0] : { ...child, children: row })
@@ -128,8 +202,10 @@ function imageRows(root: ReturnType<typeof parser.parse>) {
       }
       if (node.type !== 'paragraph' && node.type !== 'heading') return [node]
       if (!node.children.length) return [node]
-      return split(node.children).map(children => children[0].type === 'image'
-        ? { type: 'paragraph', children, position: node.position }
+      const rows = split(node.children)
+      return rows.map(children => children[0].type === 'image'
+        ? { type: 'paragraph', children, position: node.position,
+          data: { standaloneImage: node.type === 'paragraph' && standaloneImage(node.children, children[0]) } }
         : { ...node, children })
     })
   }
@@ -144,18 +220,30 @@ export function parseSlides(source: string): SlideData[] {
   let blocks: RootContent[] = []
   let start = 0
   const root = parser.parse(source)
-  const normalize = imageRows(root)
+  const normalize = imageRows(root, source.slice(bom))
   function appendSlide() {
-    const first = blocks[0]
-    const content = normalize(blocks)
+    const directive = blocks[0]?.type === 'html' ? blocks[0] : undefined
+    const settings = directive?.value.trim().match(settingsPattern)
+    const authored = settings ? blocks.slice(1) : blocks
+    const first = authored.find(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->')
+    const normalized = normalize(authored)
+    const columnBreak = normalized.findIndex(block => block.type === 'html' && block.value.trim() === '<!-- column -->')
+    const content = normalized.filter(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->')
     if (!content.length) return
     const slide: SlideData = { start, blocks: content }
-    if (first.type === 'heading') {
+    if (settings) {
+      slide.layout = settings[1] as SlideLayout
+      slide.spacing = settings[2] as SlideSpacing
+      slide.settingsRange = { start: directive!.position!.start.offset!, end: directive!.position!.end.offset! }
+    }
+    if (columnBreak >= 0) slide.columnBreak = columnBreak
+    if (first?.type === 'heading') {
       slide.leadingHeading = {
         depth: first.depth,
         blockIndices: content.flatMap((block, index) =>
           block.type === 'heading' && block.position === first.position ? [index] : []),
-        standalone: blocks.length === 1,
+        rowIndices: content.flatMap((block, index) => block.position === first.position ? [index] : []),
+        standalone: authored.filter(block => block.type !== 'html' || block.value.trim() !== '<!-- column -->').length === 1,
       }
     }
     slides.push(slide)
@@ -205,6 +293,16 @@ export function slideAtCaret(slides: SlideData[], caret: number) {
 export function selectionCaret(field: Pick<HTMLTextAreaElement,
   'selectionStart' | 'selectionEnd' | 'selectionDirection'>) {
   return field.selectionDirection === 'backward' ? field.selectionStart : field.selectionEnd
+}
+
+/** Map a caret/range through the single contiguous edit made by the controls. */
+export function selectionAfterEdit(edit: SourceEdit, start: number, end: number) {
+  const delta = edit.text.length - (edit.end - edit.start)
+  const map = (offset: number, rangeEnd = false) => {
+    if (offset < edit.start || (rangeEnd && start !== end && offset === edit.start)) return offset
+    return offset >= edit.end ? offset + delta : edit.start + edit.text.length
+  }
+  return { selectionStart: map(start), selectionEnd: map(end, true) }
 }
 
 // The separator offset is useful for navigation. Editing starts at the first visible block.

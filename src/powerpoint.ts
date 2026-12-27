@@ -1,6 +1,7 @@
 import { defaultPreset, presets, type Theme } from './themes.ts'
 import { needsMarker } from './listMarker.ts'
-import { measurementHeight, measurementWidth, withSlideCopies } from './slideFit.ts'
+import { measurementHeight, measurementWidth, slideOverflows, withSlideCopies } from './slideFit.ts'
+import { slideRegions } from './layout.ts'
 import JSZip from 'jszip'
 import PptxGenJS from 'pptxgenjs'
 import type { Nodes, Table } from 'mdast'
@@ -66,7 +67,9 @@ export function textBlocks(slide: SlideData, theme: Theme = presets[defaultPrese
       blocks.push({ text: runs(node, {}, theme) })
     }
   }
-  slide.blocks.forEach(visit)
+  const regions = slideRegions(slide)
+  regions.heading.forEach(visit)
+  regions.columns.forEach(column => column.forEach(visit))
   return blocks
 }
 
@@ -81,6 +84,7 @@ export interface Box {
   charSpacing: number
   heading: boolean
   code: boolean
+  margin?: [number, number, number, number]
   image?: { data: string, alt: string }
   table?: { rowHeights: number[], columnWidths: number[], margin: [number, number, number, number], border: number }
 }
@@ -88,6 +92,7 @@ export interface Box {
 export interface Page {
   kind: 'title' | 'section' | 'content' | 'cover'
   boxes: Box[]
+  overflows?: boolean
 }
 
 export function presentation(slides: SlideData[], pages: Page[], cover: string, theme: Theme = presets[defaultPreset]) {
@@ -163,7 +168,7 @@ export function presentation(slides: SlideData[], pages: Page[], cover: string, 
         bold: heading, fontSize, lineSpacing, paraSpaceAfter: 0, paraSpaceBefore: 0,
         color: code || section ? paper : ink,
         // PptxGenJS 4.0.1 uses left, right, bottom, top for text boxes.
-        margin: code ? [19.2, 19.2, 15.36, 15.36] : 0,
+        margin: code ? boxes[j].margin ?? [19.2, 19.2, 15.36, 15.36] : 0,
         fill: code ? { color: ink } : undefined,
         bullet: bullet && !literal ? { ...bullet, indent } : undefined,
         fit: 'none',
@@ -197,8 +202,8 @@ export async function pptxFile(deck: PptxGenJS) {
 }
 
 export function overflowingSlides(pages: Page[]) {
-  return pages.flatMap(({ boxes }, i) =>
-    boxes.some(box => box.y + box.h > height + .001) ? [i + 1] : [])
+  return pages.flatMap(({ boxes, overflows }, i) =>
+    overflows || boxes.some(box => box.y + box.h > height + .001 || box.x + box.w > width + .001) ? [i + 1] : [])
 }
 
 export function measure(strip: HTMLElement): Page[] {
@@ -207,16 +212,28 @@ export function measure(strip: HTMLElement): Page[] {
       const boxes = Array.from(copy.querySelectorAll('h1,h2,h3,h4,h5,h6,p,pre,hr,table,.literal,li.outer-marker'), el => {
         const img = el.querySelector<HTMLImageElement>(':scope > .markdown-image')
         const bounds = (img ?? el).getBoundingClientRect()
+        let { x, y, width: boxWidth, height: boxHeight } = bounds
+        if (img && getComputedStyle(img).objectFit === 'contain') {
+          const imageWidth = img.naturalWidth || Number(img.getAttribute('width'))
+          const imageHeight = img.naturalHeight || Number(img.getAttribute('height'))
+          const scale = Math.min(boxWidth / imageWidth, boxHeight / imageHeight)
+          const pictureWidth = imageWidth * scale, pictureHeight = imageHeight * scale
+          x += (boxWidth - pictureWidth) / 2
+          y += (boxHeight - pictureHeight) / 2
+          boxWidth = pictureWidth; boxHeight = pictureHeight
+        }
         const table = el instanceof HTMLTableElement ? el : undefined
         const style = getComputedStyle(table?.rows[0].cells[0] ?? el)
         return {
-          x: (bounds.x - origin.x) / pixelsPerInch, y: (bounds.y - origin.y) / pixelsPerInch,
-          w: bounds.width / pixelsPerInch,
-          h: (el.matches('li') ? parseFloat(style.lineHeight) : bounds.height) / pixelsPerInch,
+          x: (x - origin.x) / pixelsPerInch, y: (y - origin.y) / pixelsPerInch,
+          w: boxWidth / pixelsPerInch,
+          h: (el.matches('li') ? parseFloat(style.lineHeight) : boxHeight) / pixelsPerInch,
           fontSize: parseFloat(style.fontSize) * points, lineSpacing: parseFloat(style.lineHeight) * points,
           fontFace: style.fontFamily.split(',')[0].trim().replace(/["']/g, ''),
           charSpacing: (parseFloat(style.letterSpacing) || 0) * points,
           heading: el.matches('h1,h2,h3,h4,h5,h6'), code: el.matches('pre'),
+          margin: el.matches('pre') ? [style.paddingLeft, style.paddingRight, style.paddingBottom, style.paddingTop]
+            .map(value => parseFloat(value) * points) as [number, number, number, number] : undefined,
           image: img ? { data: img.src, alt: img.alt } : undefined,
           table: table ? {
             rowHeights: Array.from(table.rows, row => row.getBoundingClientRect().height / pixelsPerInch),
@@ -229,6 +246,6 @@ export function measure(strip: HTMLElement): Page[] {
       })
       const kind = copy.classList.contains('cover') ? 'cover' : copy.classList.contains('title') ? 'title'
         : copy.classList.contains('section') ? 'section' : 'content'
-      return { kind, boxes }
+      return { kind, boxes, overflows: slideOverflows(copy) }
   })
 }

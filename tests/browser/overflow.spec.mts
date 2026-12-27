@@ -86,4 +86,14 @@ test('editing a slide measures only that slide, including when later offsets cha
   const before = await cloneCount()
   await editor.fill(deck.replace('## Route', '## Route notes'))
   expect(await cloneCount()).toBe(before + 1)
+  await page.getByRole('button', { name: /^Slide 1(?:,|$)/ }).click()
+  for (const [label, value] of [['Spacing', 'compact'], ['Layout', 'columns']]) {
+    const previous = await cloneCount()
+    await page.getByLabel(label, { exact: true }).selectOption(value)
+    expect(await cloneCount()).toBe(previous + 1)
+  }
+  const previous = await cloneCount()
+  await editor.focus()
+  await editor.press('ArrowRight')
+  expect(await cloneCount()).toBe(previous)
 })

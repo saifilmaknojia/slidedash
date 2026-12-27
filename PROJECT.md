@@ -80,6 +80,22 @@ opener or referrer. Thumbnails show link styling without nested interactive link
 Only the GFM table and autolink extensions are enabled. Task markers and footnote
 syntax retain their previous literal Markdown behavior.
 
+## Per-slide layouts
+
+The preview controls choose Automatic, Two columns, Image left/right and
+Comfortable/Compact spacing for the selected slide. Settings live in an exact
+leading Markdown comment, so they survive imports and refresh without another
+persistence model. A standalone top-level `<!-- column -->` optionally selects
+the column boundary. Automatic retains existing title/section/content behavior.
+
+Custom layouts reserve a leading heading across the slide. Columns split body
+blocks, or split a single list with numbering continuation. Image layouts move
+the first standalone image beside the remaining content; without one, text
+retains full width. Shared region ordering drives preview and editable export.
+Images use contain geometry, with actual painted bounds measured for PowerPoint.
+Compact reduces padding, heading size, gaps and line height, retaining base body
+font size. Browser measurement checks each column and code box for overflow.
+
 ## Overflow and limitations
 
 Slides shrink in 5% steps to a minimum of 80%. If content still overflows,
