@@ -41,6 +41,7 @@ export function setSlideOptions(source: string, slide: SlideData, layout: SlideL
   let comment = layout === 'auto' && spacing === 'comfortable' ? ''
     : `<!-- slidedash layout=${layout} spacing=${spacing} -->`
   const bom = source.startsWith('\uFEFF') ? 1 : 0
+  let separator = ''
   if (slide.settingsRange) {
     let { start, end } = slide.settingsRange
     while (start > bom && !/[\r\n]/.test(source[start - 1])) start--
@@ -48,7 +49,12 @@ export function setSlideOptions(source: string, slide: SlideData, layout: SlideL
     const eol = source.slice(end).match(/^(?:\r\n|\r|\n)/)?.[0] ?? ''
     end += eol.length
     if (!comment) {
-      const removed = source.slice(0, start) + source.slice(end)
+      const before = source.slice(0, start)
+      const previous = parser.parse(before).children.at(-1)
+      // Without a blank line, quoted content after a reference definition can
+      // become its optional title instead of remaining visible slide content.
+      if (previous?.type === 'definition' && previous.position?.end.line === before.split(/\r\n|\r|\n/).length - 1) separator = eol
+      const removed = before + separator + source.slice(end)
       const next = parser.parse(removed.slice(slide.start)).children.find(block => block.type !== 'definition')
       // Removing the active line must not turn a previously literal settings
       // comment into an active one. Retain an explicit default in that case.
@@ -56,7 +62,7 @@ export function setSlideOptions(source: string, slide: SlideData, layout: SlideL
         comment = '<!-- slidedash layout=auto spacing=comfortable -->'
       }
     }
-    return source.slice(0, start) + (comment ? comment + eol : '') + source.slice(end)
+    return source.slice(0, start) + (comment ? comment + eol : separator) + source.slice(end)
   }
   if (!comment) return source
   const separatorEnd = source.slice(slide.start).match(/^[\t ]*(?:\r\n|\r|\n)/)?.[0].length ?? 0

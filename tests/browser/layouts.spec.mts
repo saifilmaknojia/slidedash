@@ -243,3 +243,18 @@ test('an encoded newline next to an inline icon does not select it as the side p
   expect(pics[1]).toContain('descr="Icon"')
   expect(xml).toContain('caption')
 })
+
+test('resetting layout settings preserves quoted content after a reference definition', async ({ page }) => {
+  await page.goto('/')
+  await editor(page).fill('[photo]: https://example.com/photo\n<!-- slidedash layout=columns spacing=compact -->\n"Camera notes"')
+  await expect(preview(page)).toContainText('Camera notes')
+  await page.getByLabel('Layout', { exact: true }).selectOption('auto')
+  await page.getByLabel('Spacing', { exact: true }).selectOption('comfortable')
+  await expect(page.getByRole('button', { name: 'Slide 1', exact: true })).toBeVisible()
+  await expect(preview(page)).toContainText('Camera notes')
+  await page.reload()
+  await expect(preview(page)).toContainText('Camera notes')
+  const zip = await exported(page)
+  expect(zip.file(/^ppt\/slides\/slide\d+\.xml$/)).toHaveLength(1)
+  expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).toContain('Camera notes')
+})

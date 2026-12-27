@@ -138,3 +138,20 @@ test('decoded newlines do not change the authored line used to select a side ima
     }
   }
 })
+
+test('reset keeps quoted slide content separate from a preceding link definition', () => {
+  for (const eol of ['\n', '\r\n', '\r']) {
+    for (const title of ['"Camera notes"', "'Camera notes'", '(Camera notes)']) {
+      const source = ['[photo]: https://example.com/photo', directive, title].join(eol)
+      const [slide] = parseSlides(source)
+      assert.equal(slide.blocks[0].children[0].value, title)
+      const reset = setSlideOptions(source, slide, 'auto', 'comfortable')
+      const [recovered] = parseSlides(reset)
+      assert.ok(recovered, 'reset must not remove the only visible slide')
+      assert.equal(recovered.blocks[0].children[0].value, title)
+      assert.equal(parseSlides(reset).length, 1)
+      const updated = setSlideOptions(reset, recovered, 'columns', 'compact')
+      assert.equal(setSlideOptions(updated, parseSlides(updated)[0], 'auto', 'comfortable'), reset)
+    }
+  }
+})
