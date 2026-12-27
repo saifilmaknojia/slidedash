@@ -149,6 +149,25 @@ the document) and web autolinks also work. Clicking a preview link opens a new
 tab. Only absolute HTTP, HTTPS, and mailto destinations are clickable; other
 destinations keep their visible text. Relative paths and slide links are not supported.
 
+## Slide transitions
+
+Choose **Deck transition** above the per-slide layout controls: **None** (the
+default), **Fade**, **Push**, or **Wipe**. One choice applies to the whole deck.
+Click **Preview**, then use the arrows to try it. Editor previews and thumbnails
+stay static. Playback uses a fixed half-second transition; Push and Wipe reverse
+direction when going back. Your browser's reduced-motion preference disables
+playback effects, including an effect already running.
+
+PowerPoint export includes the selected native transition on every slide at
+the standard **Fast** speed, with manual advance. Exact rendering and duration
+depend on the presentation viewer. Reduced motion in this browser does not
+remove the chosen transition from the exported deck. Text, tables, links and
+images retain their existing editability.
+
+The choice survives refresh in this tab. Opening a Markdown file or choosing
+**Start fresh** resets it to None. Like theme settings, it isn't part of the
+Markdown text. There are no per-slide timings or animations of individual objects.
+
 ## Run locally
 
 With Node.js 26 and npm, run `npm ci` once, then `npm run dev` and open
@@ -183,6 +202,10 @@ with `npx playwright install chromium` first).
    writes editable text boxes and tables, preserves safe hyperlinks, and embeds the measured images.
    [links.ts](src/links.ts) shares destination validation between preview and export. JSZip removes duplicate paragraph settings
    that PptxGenJS 4.0.1 writes on mixed-format lines.
+9. [PlaybackSlide.tsx](src/PlaybackSlide.tsx) animates only fullscreen slide
+   changes, with an inert outgoing copy that is removed on completion or exit.
+   [transitions.ts](src/transitions.ts) defines choices and standard PowerPoint
+   transition XML, inserted by the existing export postprocessing step.
 
 Try adding a line of `---` inside the last slide's code fence, then move it
 after the heading. [The tests](tests/slides.test.mjs) cover these slide boundaries.

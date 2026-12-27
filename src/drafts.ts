@@ -1,5 +1,6 @@
 import type { SlideImage, SlideImages } from './images'
 import { presets, type Preset, type Theme } from './themes'
+import type { SlideTransition } from './transitions'
 
 const draftKey = 'slidedash:tab-draft'
 
@@ -19,6 +20,7 @@ export interface DraftContent {
   preset: Preset
   dark: boolean
   slide: number
+  transition?: SlideTransition // Older tab records default to None.
 }
 interface DraftRecord extends DraftContent { version: 1, imageVersion: string, hasImages: boolean }
 interface RecoveredDraft extends DraftRecord { images: SlideImages, imagesStored: boolean }

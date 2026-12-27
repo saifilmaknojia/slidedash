@@ -96,6 +96,20 @@ Images use contain geometry, with actual painted bounds measured for PowerPoint.
 Compact reduces padding, heading size, gaps and line height, retaining base body
 font size. Browser measurement checks each column and code box for overflow.
 
+## Deck transitions
+
+One deck-wide selector offers None (default), Fade, Push and Wipe. Fullscreen
+playback animates slide changes at a fixed 500ms; editor previews and thumbnails
+stay static. Backward navigation reverses Push/Wipe. Rapid navigation replaces
+the current effect, and exiting cancels it. Outgoing content is inert and hidden
+from assistive technology. Browser reduced-motion preferences suppress effects.
+
+Export adds native PresentationML transitions at standard Fast speed with manual
+advance, preserving editable content. Viewers determine the exact duration and
+appearance. The choice recovers in this tab; Markdown import and Start fresh reset
+it to None. It is a deck setting, like the theme, rather than Markdown syntax.
+No per-object animation, automatic advance, or individual slide timing controls.
+
 ## Overflow and limitations
 
 Slides shrink in 5% steps to a minimum of 80%. If content still overflows,
@@ -110,7 +124,8 @@ Use React, TypeScript, Vite and plain CSS. Parse Markdown with Remark into
 a shared slide model. Calculate layout once for the browser preview and
 PptxGenJS export. Keep slide text editable throughout the process. Browser
 measurement uses a fixed 1280×720 canvas so resizing the editor does not
-change export. JSZip works around duplicate paragraph settings in PptxGenJS.
+change export. JSZip works around duplicate paragraph settings in PptxGenJS
+and adds standard native transitions, since the library has no public API for them.
 
 The static Vite build in `dist/` deploys to Cloudflare Workers static assets
 using `wrangler.jsonc`; Cloudflare Web Analytics loads on the live site.
