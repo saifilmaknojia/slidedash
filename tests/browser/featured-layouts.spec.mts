@@ -90,3 +90,36 @@ test('the eleven-slide sample fits all themes and demonstrates both featured lay
   await expect(page.getByRole('dialog', { name: 'Fullscreen slide preview' }).locator('.featured')).toHaveText('3')
   await page.keyboard.press('Escape')
 })
+
+for (const layout of ['quote', 'number']) for (const nested of [false, true]) {
+  test(`${layout} groups image-split text after another block, nested: ${nested}`, async ({ page }) => {
+    await page.goto('/')
+    for (const marker of ['# ', '']) {
+      const prefix = nested ? '> ' : ''
+      await editor(page).fill(`![Intro](intro.png)\n\n${prefix}${marker}42 ![Icon](icon.png) percent`)
+      await page.getByLabel('Layout', { exact: true }).selectOption(layout)
+      const featured = preview(page).locator('.featured')
+      await expect(featured).toHaveText(['42', 'percent'])
+      const styles = await featured.evaluateAll(nodes => nodes.map(node => {
+        const style = getComputedStyle(node)
+        return { size: style.fontSize, color: style.color, italic: style.fontStyle, bold: style.fontWeight }
+      }))
+      expect(styles[0]).toEqual(styles[1])
+      expect(styles[0].italic).toBe(layout === 'quote' ? 'italic' : 'normal')
+      const accept = async (modal: import('@playwright/test').Dialog) => modal.accept()
+      page.on('dialog', accept)
+      const zip = await exported(page)
+      page.off('dialog', accept)
+      const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+      const shapes = xml.match(/<p:sp>[^]*?<\/p:sp>/g)!
+      const fragments = ['42', 'percent'].map(value => shapes.find(shape => shape.includes(`<a:t>${value}</a:t>`))!)
+      for (const shape of fragments) {
+        expect(shape).toContain('algn="ctr"')
+        expect(shape).toContain(layout === 'quote' ? ' i="1"' : ' b="1"')
+      }
+      expect(fragments[0].match(/ sz="(\d+)"/)?.[1]).toBe(fragments[1].match(/ sz="(\d+)"/)?.[1])
+      expect(xml).toContain('Intro')
+      expect(xml).toContain('Icon')
+    }
+  })
+}

@@ -61,3 +61,14 @@ test('featured layouts center without title artwork, shrink with fit, and invali
     assert.notEqual(slideFitKey(slide, 0, 'Arial', false), slideFitKey(original, 0, 'Arial', false))
   }
 })
+
+test('all fragments of a selected heading or paragraph share emphasis at any source position', () => {
+  for (const layout of ['quote', 'number']) for (const prefix of ['', '> ']) for (const marker of ['# ', '']) {
+    const [slide] = parseSlides(`<!-- slidedash layout=${layout} spacing=comfortable -->\n\n![Intro](intro.png)\n\n${prefix}${marker}42 ![Icon](icon.png) percent\n\n${prefix}## Separate heading`)
+    const featured = featuredBlocks(slide)
+    assert.equal(featured.length, 2, `${layout}, prefix=${prefix}, marker=${marker}`)
+    assert.deepEqual(featured.map(node => node.children[0].value), ['42', 'percent'])
+    assert.notEqual(featured[0].position.start.offset, slide.blocks[0].position.start.offset)
+    assert.equal(textBlocks(slide).length, 5)
+  }
+})

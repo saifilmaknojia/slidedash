@@ -44,9 +44,11 @@ export function featuredBlocks(slide: SlideData): Nodes[] {
   const text = candidates(slide.blocks)
   const first = slide.layout === 'quote' ? text.find(node => node.type === 'paragraph') ?? text[0] : text[0]
   if (!first) return []
-  // Keep all text rows of an image-split leading heading at the same emphasis.
-  const group = slide.leadingHeading?.blockIndices.map(index => slide.blocks[index]) ?? []
-  return first.type === 'heading' && group.includes(first) ? group : [first]
+  // Image normalization retains the authored block's source span on each row,
+  // including blocks after images and inside quotes. Keep that text together.
+  const start = first.position?.start.offset, end = first.position?.end.offset
+  return start === undefined || end === undefined ? [first] : text.filter(node => node.type === first.type
+    && node.position?.start.offset === start && node.position?.end.offset === end)
 }
 
 /** Shared reading order for browser regions and editable PowerPoint blocks. */
