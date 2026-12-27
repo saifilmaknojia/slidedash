@@ -135,3 +135,33 @@ test('transition recovers per tab, tolerates old records and resets on import an
   await page.getByRole('button', { name: 'Start fresh', exact: true }).click()
   await expect(setting(page)).toHaveValue('none')
 })
+
+for (const effect of ['none', 'fade', 'push', 'wipe']) {
+  test(`${effect} preserves outgoing scroll and starts each incoming slide at the top`, async ({ page }) => {
+    await page.addInitScript(() => Object.defineProperty(document, 'fullscreenEnabled', { value: false }))
+    await page.goto('/')
+    const rows = Array.from({ length: 30 }, (_, i) => `Paragraph ${i}: Keep all this overflowing content.`).join('\n\n')
+    await page.getByRole('textbox', { name: 'Markdown' }).fill(`## First\n\n${rows}\n\n---\n\n## Second\n\n${rows}`)
+    await setting(page).selectOption(effect)
+    await page.getByRole('button', { name: 'Slide 1, content overflow', exact: true }).click()
+    await page.getByRole('button', { name: 'Preview', exact: true }).click()
+    const incoming = dialog(page).locator('.playback-frame:not(.playback-outgoing) .slide')
+    const position = await incoming.evaluate(el => {
+      el.scrollTop = 350
+      el.dispatchEvent(new Event('scroll', { bubbles: false }))
+      return el.scrollTop
+    })
+    expect(position).toBe(350)
+    await dialog(page).getByRole('button', { name: 'Next slide' }).click()
+    if (effect !== 'none') {
+      await dialog(page).locator('.playback-paper').evaluate(el => el.getAnimations({ subtree: true }).forEach(animation => animation.pause()))
+      expect(await dialog(page).locator('.playback-outgoing .slide').evaluate(el => el.scrollTop)).toBe(position)
+    }
+    expect(await incoming.evaluate(el => el.scrollTop)).toBe(0)
+    await dialog(page).locator('.playback-paper').evaluate(el => el.getAnimations({ subtree: true }).forEach(animation => animation.finish()))
+    await expect(dialog(page).getByRole('heading', { name: 'Second' })).toBeInViewport()
+    await page.keyboard.press('ArrowLeft')
+    expect(await incoming.evaluate(el => el.scrollTop)).toBe(0)
+    await page.keyboard.press('Escape')
+  })
+}

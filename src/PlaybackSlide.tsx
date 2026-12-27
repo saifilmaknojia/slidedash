@@ -3,18 +3,20 @@ import { Slide } from './Slide'
 import { transitionDuration, type SlideTransition } from './transitions'
 
 type Props = ComponentProps<typeof Slide> & { transition: SlideTransition }
+const scrollers = (node: HTMLElement) => Array.from(node.querySelectorAll<HTMLElement>('.slide, pre'))
+const scrollPositions = (node: HTMLElement) => scrollers(node).map(el => ({ top: el.scrollTop, left: el.scrollLeft }))
 
 /** Only fullscreen playback mounts this component; editor previews stay static. */
 export function PlaybackSlide({ transition, ...props }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
-  const previous = useRef<{ index: number, node: HTMLElement } | null>(null)
+  const previous = useRef<{ index: number, node: HTMLElement, scroll: ReturnType<typeof scrollPositions> } | null>(null)
   const { index, slide, cover, theme, scale, images } = props
 
   useLayoutEffect(() => {
     const incoming = frame.current!, paper = host.current!
     const old = previous.current
-    previous.current = { index, node: incoming.cloneNode(true) as HTMLElement }
+    previous.current = { index, node: incoming.cloneNode(true) as HTMLElement, scroll: scrollPositions(incoming) }
     const motion = window.matchMedia('(prefers-reduced-motion: reduce)')
     if (!old || old.index === index || transition === 'none' || motion.matches) return
     const outgoing = old.node
@@ -22,6 +24,11 @@ export function PlaybackSlide({ transition, ...props }: Props) {
     outgoing.setAttribute('aria-hidden', 'true')
     outgoing.inert = true
     paper.prepend(outgoing)
+    // Detached clones have no scrollable layout. Restore after attaching them.
+    scrollers(outgoing).forEach((el, i) => {
+      el.scrollTop = old.scroll[i].top
+      el.scrollLeft = old.scroll[i].left
+    })
     const direction = index > old.index ? 1 : -1
     const options = { duration: transitionDuration, easing: 'ease-in-out' }
     const animations: Animation[] = []
@@ -43,6 +50,8 @@ export function PlaybackSlide({ transition, ...props }: Props) {
   }, [index, slide, cover, theme, scale, images, transition])
 
   return <div ref={host} className="paper playback-paper">
-    <div ref={frame} className="playback-frame"><Slide {...props}/></div>
+    <div ref={frame} className="playback-frame" onScrollCapture={() => {
+      if (previous.current) previous.current.scroll = scrollPositions(frame.current!)
+    }}><Slide key={index} {...props}/></div>
   </div>
 }
