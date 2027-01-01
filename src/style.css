@@ -134,9 +134,9 @@ footer { min-height: auto; padding-block: 12px; border-top: 1px solid var(--line
 [role=status] a { color: inherit; font-weight: 600 }
 [role=status], [role=alert] { padding: 8px 20px; color: var(--ink) }
 .stage { background: var(--canvas); flex: 1 }
-.layout-controls, .deck-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 6px 20px; font-size: 12px; color: var(--soft) }
-.layout-controls label, .deck-controls label { gap: 6px }
-.layout-controls select, .deck-controls select { min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink); font: inherit }
+.layout-controls { display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 6px 20px; font-size: 12px; color: var(--soft) }
+.layout-controls label { gap: 6px; white-space: nowrap }
+.layout-controls select { min-width: 0; padding: 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--bg); color: var(--ink); font: inherit }
 .layout-controls span { flex-basis: 100% }
 .overflow-warning:not(:empty) {
   padding: 4px 12px;
