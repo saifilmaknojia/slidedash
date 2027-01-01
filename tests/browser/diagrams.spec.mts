@@ -11,9 +11,19 @@ async function ready(page: Page) {
 }
 async function exported(page: Page) {
   await ready(page)
-  const download = page.waitForEvent('download')
+  const automatic = page.waitForEvent('download', { timeout: 2000 }).catch(() => null)
   await page.getByRole('button', { name: 'Export', exact: true }).click()
-  return JSZip.loadAsync(await readFile((await (await download).path())!))
+  let download = await automatic
+  if (!download) {
+    // Browsers may block an automatic download after leaving native fullscreen.
+    // Exercise the visible fallback link; real export failures still fail here.
+    const link = page.getByRole('link', { name: 'Download .pptx', exact: true })
+    await expect(link).toBeVisible()
+    const manual = page.waitForEvent('download')
+    await link.click()
+    download = await manual
+  }
+  return JSZip.loadAsync(await readFile((await download.path())!))
 }
 async function svg(page: Page) {
   return preview(page).locator('.mermaid-diagram img').first().evaluate(el => atob((el as HTMLImageElement).src.split(',')[1]))
@@ -175,9 +185,29 @@ test('diagram descriptions reach fullscreen and PowerPoint alt text, with source
     await page.getByRole('button', { name: 'Preview', exact: true }).click()
     await expect(page.getByRole('dialog', { name: 'Fullscreen slide preview' }).getByRole('img', { name: label.replace(/\s+/g, ' '), exact: true })).toBeVisible()
     await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: 'Fullscreen slide preview' })).toBeHidden()
+    await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
     const zip = await exported(page)
     const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
     const alt = await page.evaluate(xml => new DOMParser().parseFromString(xml, 'application/xml').querySelector('[descr]')?.getAttribute('descr'), xml)
     expect(alt?.replace(/\s+/g, ' ')).toBe(label.replace(/\s+/g, ' '))
   }
+})
+
+test('the download link exports the diagram when an automatic download is blocked', async ({ page }) => {
+  await page.addInitScript(() => {
+    const click = HTMLAnchorElement.prototype.click
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download.endsWith('.pptx')) {
+        document.documentElement.dataset.automaticDownloadBlocked = 'true'
+        return
+      }
+      click.call(this)
+    }
+  })
+  await page.goto('/')
+  await editor(page).fill('## Download\n\n' + fence(flow))
+  const zip = await exported(page)
+  await expect(page.locator('html')).toHaveAttribute('data-automatic-download-blocked', 'true')
+  expect(await zip.file('ppt/slides/slide1.xml')!.async('string')).toContain('<asvg:svgBlip')
 })
