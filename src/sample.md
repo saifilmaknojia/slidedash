@@ -87,5 +87,31 @@ Bring a camera and a paper map.
 
 Try **Theme**, fullscreen **Preview**, and editable PowerPoint **Export**.
 
+---
+
+## Plan the outing
+
+```mermaid
+flowchart LR
+  accTitle: Plan the outing
+  accDescr: Plan a route, then pack supplies, then explore the park.
+  Plan[Plan a route] --> Pack[Pack supplies]
+  Pack --> Explore[Explore the park]
+```
+
+---
+
+## Photos by stop
+
+```mermaid
+xychart-beta
+  accTitle: Photos by stop
+  accDescr: Bar values are 4, 8 and 6 photos at Keys, Valley and Rock; line values are 3, 5 and 4.
+  x-axis [Keys, Valley, Rock]
+  y-axis "Photos" 0 --> 10
+  bar [4, 8, 6]
+  line [3, 5, 4]
+```
+
 [park-guide]: https://www.nps.gov/jotr/planyourvisit/ "Joshua Tree visitor guide"
 [desert]: sample-landscape.png

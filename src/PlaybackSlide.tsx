@@ -11,7 +11,7 @@ export function PlaybackSlide({ transition, ...props }: Props) {
   const host = useRef<HTMLDivElement>(null)
   const frame = useRef<HTMLDivElement>(null)
   const previous = useRef<{ index: number, node: HTMLElement, scroll: ReturnType<typeof scrollPositions> } | null>(null)
-  const { index, slide, cover, theme, scale, images } = props
+  const { index, slide, cover, theme, scale, images, diagrams } = props
 
   useLayoutEffect(() => {
     const incoming = frame.current!, paper = host.current!
@@ -47,7 +47,7 @@ export function PlaybackSlide({ transition, ...props }: Props) {
     const reduce = () => { if (motion.matches) stop() }
     motion.addEventListener('change', reduce)
     return () => { motion.removeEventListener('change', reduce); stop() }
-  }, [index, slide, cover, theme, scale, images, transition])
+  }, [index, slide, cover, theme, scale, images, diagrams, transition])
 
   return <div ref={host} className="paper playback-paper">
     <div ref={frame} className="playback-frame" onScrollCapture={() => {

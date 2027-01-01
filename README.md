@@ -8,7 +8,7 @@ SlideDash is a browser workspace for turning Markdown into slides. Write, paste
 or open a local `.md` file. Separate slides with `---` on its own line.
 Markdown, local images, and PowerPoint generation stay in your browser.
 Edits are saved locally so refreshing restores the current tab's draft.
-The nine-slide sample demonstrates tables, links, a bundled desert image,
+The eleven-slide sample demonstrates tables, links, a bundled desert image, Mermaid diagrams,
 section and column layouts, image beside text, Compact spacing, nested lists,
 formatting, code, line breaks, and a horizontal rule.
 Its image is available immediately without loading anything from an external host.
@@ -21,7 +21,7 @@ Use **Layout** above the preview to change the selected slide:
 - **Two columns** keeps a leading heading across the top and splits the body
   into two equal columns. A single list is split between items, continuing its
   numbering. Other blocks are divided in document order.
-- **Image left / Image right** places the first standalone image beside the
+- **Image left / Image right** places the first standalone image or Mermaid block beside the
   remaining text. Inline images and additional images stay with the text. Until a standalone image is added,
   the text uses the full width. Pictures retain their aspect ratio without cropping.
 
@@ -168,6 +168,44 @@ The choice survives refresh in this tab. Opening a Markdown file or choosing
 **Start fresh** resets it to None. Like theme settings, it isn't part of the
 Markdown text. There are no per-slide timings or animations of individual objects.
 
+## Mermaid diagrams
+
+Use an ordinary fenced block tagged `mermaid`:
+
+````markdown
+## Our workflow
+
+```mermaid
+flowchart LR
+  Draft --> Preview
+  Preview --> Export
+```
+````
+
+Flowcharts, sequence diagrams, pie charts and Mermaid's `xychart-beta` bar/line
+syntax render locally in the preview, thumbnails and fullscreen. The final two
+sample slides demonstrate a flowchart and a combined bar/line chart. Diagrams
+use the deck font and colors, retain their aspect ratio and work in columns or
+beside text using Image left/right. Mermaid loads only when the deck has a
+Mermaid fence; unchanged sources share the same rendered result.
+
+Add Mermaid's `accTitle:` and `accDescr:` to describe the diagram for screen readers.
+Preview, fullscreen and the exported picture's alt text preserve those descriptions;
+without them, the diagram source is used as the text alternative.
+
+PowerPoint export embeds each diagram as an **SVG vector picture with a PNG
+fallback**. Resize it without losing vector quality in supported viewers; edit
+the source in Markdown and export again to change its contents. Individual diagram
+nodes and chart data are not editable in PowerPoint. Other slide text and tables
+keep their existing editability. Fonts and SVG support can vary between viewers.
+
+Export waits while diagrams render. Invalid syntax shows an error and keeps the
+source visible; that block exports as code rather than being dropped. Diagram
+configuration directives/front matter, external images, embedded HTML and
+interactive links/actions are not supported. Very large diagrams report an error;
+split them into smaller blocks or slides. The source and theme recover normally
+on refresh; diagrams regenerate locally and are not saved as attachments.
+
 ## Run locally
 
 With Node.js 26 and npm, run `npm ci` once, then `npm run dev` and open
@@ -202,6 +240,10 @@ with `npx playwright install chromium` first).
    writes editable text boxes and tables, preserves safe hyperlinks, and embeds the measured images.
    [links.ts](src/links.ts) shares destination validation between preview and export. JSZip removes duplicate paragraph settings
    that PptxGenJS 4.0.1 writes on mixed-format lines.
+9. [diagrams.ts](src/diagrams.ts) discovers Mermaid fences, lazy-loads the local
+   renderer and validates generated SVG before displaying it as an inert image.
+   [useDiagrams.ts](src/useDiagrams.ts) shares results by source/theme and discards
+   stale work; completed dimensions invalidate the affected slide's fit measurement.
 9. [PlaybackSlide.tsx](src/PlaybackSlide.tsx) animates only fullscreen slide
    changes, with an inert outgoing copy that is removed on completion or exit.
    [transitions.ts](src/transitions.ts) defines choices and standard PowerPoint

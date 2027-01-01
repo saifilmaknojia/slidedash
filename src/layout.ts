@@ -1,5 +1,6 @@
 import type { SlideData } from './slides'
 import type { RootContent } from 'mdast'
+import { isMermaid } from './diagrams.ts'
 
 // Coordinates are fractions of a 100-unit-wide slide, independent of the renderer.
 export const page = { width: 100, height: 56.25 }
@@ -54,7 +55,7 @@ export function slideRegions(slide: SlideData): { heading: RootContent[], column
     const split = Math.ceil(body.length / 2)
     return { heading, columns: [body.slice(0, split), body.slice(split)], media: -1 }
   }
-  const image = body.findIndex(block => block.type === 'paragraph' && block.data?.standaloneImage === true)
+  const image = body.findIndex(block => isMermaid(block) || block.type === 'paragraph' && block.data?.standaloneImage === true)
   if (image < 0) return { heading, columns: [body], media: -1 }
   const picture = [body[image]]
   const text = body.filter((_, i) => i !== image)

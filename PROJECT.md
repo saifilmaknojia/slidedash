@@ -30,7 +30,7 @@ No account, backend, database or AI service is required.
 
 ## Markdown images
 
-The nine-slide starter deck includes a bundled PNG of the existing desert
+The eleven-slide starter deck includes a bundled PNG of the existing desert
 illustration, initialized as a local attachment. It demonstrates images without
 external requests alongside tables, hyperlinks, section layouts, nested lists,
 inline and fenced code, emphasis, hard line breaks, and a horizontal rule.
@@ -110,6 +110,26 @@ appearance. The choice recovers in this tab; Markdown import and Start fresh res
 it to None. It is a deck setting, like the theme, rather than Markdown syntax.
 No per-object animation, automatic advance, or individual slide timing controls.
 
+## Mermaid diagrams
+
+Mermaid fences render locally as inert SVG images shared by preview, thumbnails
+and fullscreen. The library loads only for decks with Mermaid source; results are
+reused for identical source/theme and discarded when no longer needed. Typing is
+debounced, stale results are ignored, and export/playback wait for current renders.
+Generated image dimensions and errors participate in fit-cache invalidation.
+
+Use the deck font and colors. The source remains Markdown and recovers on refresh;
+generated diagrams are not stored in the raster attachment cache. Mermaid blocks
+can occupy the media region of Image left/right or normal column content. Export
+uses SVG pictures with PNG compatibility fallbacks, leaving other text editable.
+Diagram internals and native editable data charts are outside this feature's scope.
+
+Reject per-diagram config directives, bound diagram size/complexity, disable image
+labels and interactive actions, and inspect SVG for active/external content before
+display. Never mount generated SVG as page HTML. Invalid blocks show an error and
+retain/export their source as code. The final two sample slides show a flowchart
+and an XY bar/line chart. Font availability and viewer SVG support can affect output.
+
 ## Overflow and limitations
 
 Slides shrink in 5% steps to a minimum of 80%. If content still overflows,
@@ -157,5 +177,5 @@ Open the file in PowerPoint and edit a heading to verify editability.
 
 ## Later
 
-Charts and drag-and-drop editing are deferred. Track priorities
+Native editable data charts and drag-and-drop editing are deferred. Track priorities
 in the [future backlog](https://github.com/saifilmaknojia/slidedash/issues?q=is%3Aissue+label%3Afuture).
