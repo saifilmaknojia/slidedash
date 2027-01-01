@@ -17,6 +17,8 @@ import sampleLandscape from './sample-landscape.png?inline'
 import { startDraft, type DraftSession } from './drafts'
 import { PlaybackSlide } from './PlaybackSlide'
 import { slideTransition, transitions } from './transitions'
+import { useDiagrams } from './useDiagrams'
+import { diagramSources } from './diagrams'
 
 const artwork: Record<Preset, string> = { Minimal: dunes, Executive: desert, Midnight: night }
 const presetNames = Object.keys(artwork) as Preset[]
@@ -85,6 +87,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
 
   // Reuse the parsed deck when only the cursor, selected slide or theme changes.
   const slides = useMemo(() => parseSlides(source), [source])
+  const { diagrams, loading: renderingDiagrams } = useDiagrams(slides, theme)
   const imageSources = useMemo(() => slides.map(slideImageSources), [slides])
   const sources = imageSources.flat()
   const missingLocalImages = sources.some(source => localImageName(source) && !images.has(imageKey(source) ?? ''))
@@ -152,11 +155,15 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
         const image = images.get(imageKey(source) ?? '')
         return image && [image.width, image.height]
       })
-      return slideFitKey(slide, index, theme.font, Boolean(cover)) + JSON.stringify(dimensions)
+      const diagramSizes = diagramSources(slide).map(source => {
+        const result = diagrams.get(source)
+        return result?.image ? [result.image.width, result.image.height] : result?.error ?? null
+      })
+      return slideFitKey(slide, index, theme.font, Boolean(cover)) + JSON.stringify([dimensions, diagramSizes])
     })
     fitCache.current = measureSlideFits(strip.current, keys, fitCache.current)
     setFits(keys.map(key => fitCache.current.get(key)!))
-  }, [slides, theme, cover, imageSources, images])
+  }, [slides, theme, cover, imageSources, images, diagrams])
 
   // Scroll only the filmstrip, without moving the page or stealing editor focus.
   useEffect(() => {
@@ -350,7 +357,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
       }}/>
       <button className="mode" aria-label={dark ? 'Use light mode' : 'Use dark mode'}
         onClick={() => { setDirty(true); setDark(!dark) }}><Icon name={dark ? 'sun' : 'moon'}/></button>
-      <button className="export" disabled={!slides.length || loading || exporting || loadingImages} onClick={download}>
+      <button className="export" disabled={!slides.length || loading || exporting || loadingImages || renderingDiagrams} onClick={download}>
         <Icon name="download"/>{exporting ? 'Exporting…' : 'Export'}
       </button>
     </header>
@@ -414,7 +421,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
       <Divider percent={split} resize={setSplit}/>
       <section className="stage" aria-label="Slide preview" onKeyDown={event => slideArrow(event, navigate)}>
         <div className="bar">
-          <button ref={previewButton} disabled={!slides.length || loading}
+          <button ref={previewButton} disabled={!slides.length || loading || renderingDiagrams}
             aria-haspopup="dialog" onClick={startPlayback}><Icon name="fullscreen"/>Preview</button>
           <button aria-label="Previous slide" disabled={!current} onClick={() => navigate(current - 1)}><Icon name="prev"/></button>
           <span aria-live="polite">{slides.length ? current+1 : 0} / {slides.length}</span>
@@ -442,12 +449,12 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
           {slides[current]?.layout?.startsWith('image-') && slideRegions(slides[current]).media < 0 && <span>Add an image to place beside the text.</span>}
         </div>
         <div className="overflow-warning" aria-live="polite">
-          {fits[current]?.overflows && 'Content doesn’t fit. Scroll to see the rest or shorten this slide.'}
+          {renderingDiagrams ? 'Rendering Mermaid diagrams…' : fits[current]?.overflows && 'Content doesn’t fit. Scroll to see the rest or shorten this slide.'}
         </div>
         <div className="canvas" ref={preview} tabIndex={0} role="group"
           aria-label="Preview, use left and right arrows to change slides"
           onClick={event => event.currentTarget.focus({ preventScroll: true })}>
-          {slides.length ? <div className="paper"><Slide key={current} index={current} cover={cover} theme={theme} slide={slides[current]} scale={fits[current]?.scale} images={images}/></div> : 'Start typing to preview your first slide.'}
+          {slides.length ? <div className="paper"><Slide key={current} index={current} cover={cover} theme={theme} slide={slides[current]} scale={fits[current]?.scale} images={images} diagrams={diagrams}/></div> : 'Start typing to preview your first slide.'}
         </div>
         <nav ref={strip} aria-label="Slides">
           {slides.map((slide,i) => <button key={i} aria-label={`Slide ${i+1}${fits[i]?.overflows ? ', content overflow' : ''}`} aria-pressed={i===current}
@@ -464,7 +471,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
               setSelection({ slide: i })
             }}
             onDoubleClick={() => editSlide(i)}>
-            <Slide slide={slide} index={i} cover={cover} theme={theme} scale={fits[i]?.scale} images={images} interactive={false}/>
+            <Slide slide={slide} index={i} cover={cover} theme={theme} scale={fits[i]?.scale} images={images} interactive={false} diagrams={diagrams}/>
             <span>{i + 1}{fits[i]?.overflows && <strong className="overflow-badge" aria-hidden="true">!</strong>}</span>
           </button>)}
         </nav>
@@ -514,7 +521,7 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
       <div ref={playbackScreen} className="playback-screen">
         <div className="canvas">
           {playing && slides.length > 0 && <PlaybackSlide index={current} transition={transition}
-            cover={cover} theme={theme} slide={slides[current]} scale={fits[current]?.scale} images={images}/>}
+            cover={cover} theme={theme} slide={slides[current]} scale={fits[current]?.scale} images={images} diagrams={diagrams}/>}
         </div>
         <div className="bar">
           <button ref={exitPlayback} autoFocus onClick={stopPlayback}>Exit fullscreen</button>

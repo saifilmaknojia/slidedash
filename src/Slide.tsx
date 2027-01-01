@@ -7,12 +7,14 @@ import { layoutFor, page, slideRegions } from './layout'
 import { imageKey, slideImageSources, type SlideImages } from './images'
 import { safeLink } from './links'
 import { highlightedCode } from './highlight'
+import { diagramSources, isMermaid, type Diagrams } from './diagrams'
 
 // Render children recursively so a list item can contain a paragraph with bold text.
 function renderBlock(node: Nodes, images: SlideImages | undefined, imageHeight: number,
-  parent: Nodes['type'] = 'root', leadingHeading = false, interactive = true, theme: Theme = presets[defaultPreset], containedImage = false): ReactNode {
+  parent: Nodes['type'] = 'root', leadingHeading = false, interactive = true, theme: Theme = presets[defaultPreset], containedImage = false,
+  diagrams?: Diagrams): ReactNode {
   const content = 'children' in node && node.type !== 'table'
-    ? node.children.map((child, i) => <Fragment key={i}>{renderBlock(child, images, imageHeight, node.type, false, interactive, theme, containedImage)}</Fragment>)
+    ? node.children.map((child, i) => <Fragment key={i}>{renderBlock(child, images, imageHeight, node.type, false, interactive, theme, containedImage, diagrams)}</Fragment>)
     : null
 
   switch (node.type) {
@@ -40,8 +42,21 @@ function renderBlock(node: Nodes, images: SlideImages | undefined, imageHeight: 
       ? <ol start={node.start ?? 1}>{content}</ol>
       : <ul>{content}</ul>
     case 'listItem': return <li className={needsMarker(node) ? 'outer-marker' : undefined}>{content}</li>
-    case 'code': return <pre><code>{highlightedCode(node.value, node.lang, theme).map((run, i) =>
-      run.color ? <span key={i} style={{ color: run.color }}>{run.text}</span> : run.text)}</code></pre>
+    case 'code': {
+      if (isMermaid(node)) {
+        const result = diagrams?.get(node.value)
+        if (result?.image) {
+          const image = result.image, width = imageHeight * image.width / image.height
+          return <p className="mermaid-diagram"><img className="markdown-image" src={image.data} alt={result.label ?? 'Mermaid diagram'}
+            width={image.width} height={image.height} style={containedImage
+              ? { width: '100%', height: '100%', objectFit: 'contain' }
+              : { width: `min(100%, calc(${width}cqw * var(--slide-scale)))`, aspectRatio: `${image.width} / ${image.height}` }}/></p>
+        }
+        return <pre className="mermaid-fallback"><span className="diagram-message">{result?.error ? 'Mermaid: ' + result.error : 'Rendering Mermaid diagram…'}</span><code>{node.value}</code></pre>
+      }
+      return <pre><code>{highlightedCode(node.value, node.lang, theme).map((run, i) =>
+        run.color ? <span key={i} style={{ color: run.color }}>{run.text}</span> : run.text)}</code></pre>
+    }
     case 'inlineCode': return <code>{node.value}</code>
     case 'break': return <br/>
     // Keep user-supplied HTML inert and never fetch remote media.
@@ -74,13 +89,14 @@ interface SlideProps {
   scale?: number
   images?: SlideImages
   interactive?: boolean
+  diagrams?: Diagrams
 }
 
-export const Slide = memo(function Slide({ slide, index, cover, theme = presets[defaultPreset], scale = 1, images, interactive = true }: SlideProps) {
+export const Slide = memo(function Slide({ slide, index, cover, theme = presets[defaultPreset], scale = 1, images, interactive = true, diagrams }: SlideProps) {
   const layout = layoutFor(slide, index, Boolean(cover))
   const regions = slideRegions(slide)
-  const imageCount = slideImageSources(slide).length
-  const onlyImages = slide.blocks.every(block => block.type === 'paragraph' && block.children[0]?.type === 'image')
+  const imageCount = slideImageSources(slide).length + diagramSources(slide).length
+  const onlyImages = slide.blocks.every(block => isMermaid(block) || block.type === 'paragraph' && block.children[0]?.type === 'image')
   const imageBudget = onlyImages ? layout.height - layout.rowGap * (imageCount - 1) : layout.height * .72
   const imageHeight = Math.max(1, imageBudget / Math.max(1, imageCount))
   const style = {
@@ -105,7 +121,7 @@ export const Slide = memo(function Slide({ slide, index, cover, theme = presets[
 
   const render = (blocks: typeof slide.blocks, media = false) => blocks.map((block, i) => <Fragment key={i}>
     {renderBlock(block, images, imageHeight, 'root', regions.heading.includes(block)
-      || slide.leadingHeading?.blockIndices.some(index => slide.blocks[index] === block), interactive, theme, media)}
+      || slide.leadingHeading?.blockIndices.some(index => slide.blocks[index] === block), interactive, theme, media, diagrams)}
   </Fragment>)
 
   return <div className={'slide ' + (layout.illustrated ? 'cover' : layout.kind)} data-layout={slide.layout ?? 'auto'} data-spacing={slide.spacing ?? 'comfortable'} style={style}>
