@@ -189,6 +189,10 @@ use the deck font and colors, retain their aspect ratio and work in columns or
 beside text using Image left/right. Mermaid loads only when the deck has a
 Mermaid fence; unchanged sources share the same rendered result.
 
+Add Mermaid's `accTitle:` and `accDescr:` to describe the diagram for screen readers.
+Preview, fullscreen and the exported picture's alt text preserve those descriptions;
+without them, the diagram source is used as the text alternative.
+
 PowerPoint export embeds each diagram as an **SVG vector picture with a PNG
 fallback**. Resize it without losing vector quality in supported viewers; edit
 the source in Markdown and export again to change its contents. Individual diagram

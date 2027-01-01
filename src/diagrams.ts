@@ -39,7 +39,7 @@ function pieColors(theme: Theme) {
 }
 
 /** Inspect before displaying the SVG as an inert image; never insert it as HTML. */
-function svgImage(svg: string, width: number, height: number): SlideImage {
+function svgImage(svg: string, width: number, height: number): { image: SlideImage, description: string } {
   if (!Number.isFinite(width + height) || width <= 0 || height <= 0 || width > 10_000 || height > 10_000
     || width * height > 16_000_000) throw new Error('This diagram is too large. Split it into smaller diagrams.')
   if (/<!DOCTYPE|<!ENTITY/i.test(svg)) throw new Error('Unsupported SVG content in this diagram.')
@@ -73,6 +73,8 @@ function svgImage(svg: string, width: number, height: number): SlideImage {
   }
   // No interactive links in preview or in the embedded vector picture.
   for (const link of root.querySelectorAll('a')) link.replaceWith(...link.childNodes)
+  const description = Array.from(root.children).filter(el => el.localName === 'title' || el.localName === 'desc')
+    .map(el => el.textContent?.trim()).filter(Boolean).join('. ')
   const scale = Math.min(3, 2560 / Math.max(width, height), Math.sqrt(4_000_000 / (width * height)))
   const svgRoot = root as unknown as SVGSVGElement
   svgRoot.style.removeProperty('max-width')
@@ -81,7 +83,7 @@ function svgImage(svg: string, width: number, height: number): SlideImage {
   const bytes = new TextEncoder().encode(new XMLSerializer().serializeToString(root))
   let encoded = ''
   for (let i = 0; i < bytes.length; i += 8192) encoded += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return { data: 'data:image/svg+xml;base64,' + btoa(encoded), width, height }
+  return { image: { data: 'data:image/svg+xml;base64,' + btoa(encoded), width, height }, description }
 }
 
 let nextId = 0
@@ -115,11 +117,11 @@ export async function renderDiagram(source: string, theme: Theme): Promise<Diagr
           yAxisLineColor: theme.text, plotColorPalette: theme.accent + ',' + theme.text },
       },
     } })
-    const image = svgImage(result.svg, result.width, result.height)
+    const { image, description } = svgImage(result.svg, result.width, result.height)
     const decoded = new Image()
     decoded.src = image.data
     await decoded.decode()
-    return { image, label: 'Mermaid ' + result.diagramType.replace(/-v\d+$/, '') + ' diagram' }
+    return { image, label: 'Mermaid ' + result.diagramType.replace(/-v\d+$/, '') + ' diagram: ' + (description || source) }
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to render this diagram.'
     return { error: /fetch|import|chunk|network/i.test(message) ? 'Mermaid could not load. Refresh and try again.' : message.slice(0, 350) }

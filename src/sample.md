@@ -93,6 +93,8 @@ Try **Theme**, fullscreen **Preview**, and editable PowerPoint **Export**.
 
 ```mermaid
 flowchart LR
+  accTitle: Plan the outing
+  accDescr: Plan a route, then pack supplies, then explore the park.
   Plan[Plan a route] --> Pack[Pack supplies]
   Pack --> Explore[Explore the park]
 ```
@@ -103,6 +105,8 @@ flowchart LR
 
 ```mermaid
 xychart-beta
+  accTitle: Photos by stop
+  accDescr: Bar values are 4, 8 and 6 photos at Keys, Valley and Rock; line values are 3, 5 and 4.
   x-axis [Keys, Valley, Rock]
   y-axis "Photos" 0 --> 10
   bar [4, 8, 6]

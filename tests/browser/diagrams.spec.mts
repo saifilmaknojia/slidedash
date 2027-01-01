@@ -29,7 +29,7 @@ for (const [type, source] of [
     await page.goto('/')
     await editor(page).fill('## Diagram\n\n' + fence(source))
     await ready(page)
-    await expect(preview(page).getByRole('img', { name: `Mermaid ${type} diagram` })).toBeVisible()
+    await expect(preview(page).getByRole('img', { name: new RegExp(`^Mermaid ${type} diagram:`) })).toBeVisible()
     await expect(preview(page).locator('pre')).toHaveCount(0)
     await expect(page.getByRole('navigation', { name: 'Slides' }).locator('.mermaid-diagram img')).toHaveCount(1)
     const generated = await svg(page)
@@ -49,7 +49,7 @@ for (const [type, source] of [
     expect(xml).toContain('<a:t>Diagram</a:t>')
     expect(xml).not.toContain('name="Code"')
     await page.getByRole('button', { name: 'Preview', exact: true }).click()
-    await expect(page.getByRole('dialog', { name: 'Fullscreen slide preview' }).getByRole('img', { name: `Mermaid ${type} diagram` })).toBeVisible()
+    await expect(page.getByRole('dialog', { name: 'Fullscreen slide preview' }).getByRole('img', { name: new RegExp(`^Mermaid ${type} diagram:`) })).toBeVisible()
     await page.keyboard.press('Escape')
     await page.reload()
     await ready(page)
@@ -161,4 +161,23 @@ test('the sample diagrams fit all themes and source-free decks do not load Merma
   await expect(editor(plain)).toHaveValue('## Plain\n\nOnly text')
   expect(requested.some(url => /flowchart|xychart|sequence|mermaid/i.test(url))).toBe(false)
   await plain.close()
+})
+
+test('diagram descriptions reach fullscreen and PowerPoint alt text, with source as fallback', async ({ page }) => {
+  await page.goto('/')
+  for (const described of [true, false]) {
+    const source = described ? 'flowchart LR\n accTitle: Release & review\n accDescr: Draft is followed by Preview — café.\n A[Draft] --> B[Preview]' : flow
+    await editor(page).fill('## Accessible diagram\n\n' + fence(source))
+    await ready(page)
+    const description = described ? 'Release & review. Draft is followed by Preview — café.' : source
+    const label = 'Mermaid flowchart diagram: ' + description
+    await expect(preview(page).locator('.mermaid-diagram img')).toHaveAttribute('alt', label)
+    await page.getByRole('button', { name: 'Preview', exact: true }).click()
+    await expect(page.getByRole('dialog', { name: 'Fullscreen slide preview' }).getByRole('img', { name: label.replace(/\s+/g, ' '), exact: true })).toBeVisible()
+    await page.keyboard.press('Escape')
+    const zip = await exported(page)
+    const xml = await zip.file('ppt/slides/slide1.xml')!.async('string')
+    const alt = await page.evaluate(xml => new DOMParser().parseFromString(xml, 'application/xml').querySelector('[descr]')?.getAttribute('descr'), xml)
+    expect(alt?.replace(/\s+/g, ' ')).toBe(label.replace(/\s+/g, ' '))
+  }
 })
