@@ -12,6 +12,39 @@ test('shows SlideDash branding and sharing metadata', async ({ page }) => {
   expect((await page.request.get('/slidedash.svg')).ok()).toBe(true)
 })
 
+test('closing preview before native fullscreen entry completes exits the late fullscreen', async ({ page }) => {
+  await page.addInitScript(() => {
+    let active: Element | null = null
+    Object.defineProperty(document, 'fullscreenEnabled', { value: true })
+    Object.defineProperty(document, 'fullscreenElement', { get: () => active })
+    HTMLElement.prototype.requestFullscreen = function () {
+      return new Promise<void>(resolve => {
+        Object.assign(window, { completeFullscreenEntry: () => {
+          active = this
+          this.dispatchEvent(new Event('fullscreenchange', { bubbles: true }))
+          resolve()
+        } })
+      })
+    }
+    document.exitFullscreen = async () => {
+      const previous = active
+      active = null
+      previous?.dispatchEvent(new Event('fullscreenchange', { bubbles: true }))
+    }
+  })
+  await page.goto('/')
+  await page.getByRole('textbox', { name: 'Markdown' }).fill(deck)
+  const preview = page.getByRole('button', { name: 'Preview', exact: true })
+  const playback = page.getByRole('dialog', { name: 'Fullscreen slide preview' })
+  await preview.click()
+  await expect(playback).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(playback).toBeHidden()
+  await page.evaluate(() => (window as unknown as { completeFullscreenEntry: () => void }).completeFullscreenEntry())
+  await expect.poll(() => page.evaluate(() => document.fullscreenElement === null)).toBe(true)
+  await expect(preview).toBeFocused()
+})
+
 for (const nativeFullscreen of [true, false]) {
   test(`preview playback with native fullscreen ${nativeFullscreen ? 'available' : 'unavailable'}`, async ({ page }) => {
     if (!nativeFullscreen) {

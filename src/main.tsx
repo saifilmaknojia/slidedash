@@ -216,7 +216,13 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
     setPlaying(true)
     dialog.showModal()
     // The modal already fills the viewport if native fullscreen is unavailable.
-    if (document.fullscreenEnabled) void playbackScreen.current!.requestFullscreen().catch(() => {})
+    if (document.fullscreenEnabled) {
+      const screen = playbackScreen.current!
+      void screen.requestFullscreen().then(() => {
+        // Escape can close the dialog while the browser is still entering fullscreen.
+        if (!dialog.open && document.fullscreenElement === screen) return document.exitFullscreen()
+      }).catch(() => {})
+    }
   }
 
   function stopPlayback() {
