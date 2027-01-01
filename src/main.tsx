@@ -216,7 +216,13 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
     setPlaying(true)
     dialog.showModal()
     // The modal already fills the viewport if native fullscreen is unavailable.
-    if (document.fullscreenEnabled) void playbackScreen.current!.requestFullscreen().catch(() => {})
+    if (document.fullscreenEnabled) {
+      const screen = playbackScreen.current!
+      void screen.requestFullscreen().then(() => {
+        // Escape can close the dialog while the browser is still entering fullscreen.
+        if (!dialog.open && document.fullscreenElement === screen) return document.exitFullscreen()
+      }).catch(() => {})
+    }
   }
 
   function stopPlayback() {
@@ -427,13 +433,11 @@ function App({ session, replaceSession }: { session: DraftSession, replaceSessio
           <span aria-live="polite">{slides.length ? current+1 : 0} / {slides.length}</span>
           <button aria-label="Next slide" disabled={current+1 >= slides.length} onClick={() => navigate(current + 1)}><Icon name="next"/></button>
         </div>
-        <div className="deck-controls">
+        <div className="layout-controls">
           <label>Deck transition <select aria-label="Deck transition" value={transition} disabled={loading || exporting}
             onChange={event => { setTransition(slideTransition(event.target.value)); setDirty(true); setDownloadUrl('') }}>
             {transitions.map(option => <option key={option} value={option}>{option[0].toUpperCase() + option.slice(1)}</option>)}
           </select></label>
-        </div>
-        <div className="layout-controls">
           <label>Layout <select aria-label="Layout" value={slides[current]?.layout ?? 'auto'} disabled={!slides.length || loading || exporting}
             onChange={event => changeLayout(event.target.value as SlideLayout, slides[current]?.spacing ?? 'comfortable')}>
             <option value="auto">Automatic</option>
