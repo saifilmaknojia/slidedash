@@ -151,7 +151,7 @@ destinations keep their visible text. Relative paths and slide links are not sup
 
 ## Slide transitions
 
-Choose **Deck transition** above the per-slide layout controls: **None** (the
+Choose **Deck transition** beside the per-slide layout controls: **None** (the
 default), **Fade**, **Push**, or **Wipe**. One choice applies to the whole deck.
 Click **Preview**, then use the arrows to try it. Editor previews and thumbnails
 stay static. Playback uses a fixed half-second transition; Push and Wipe reverse
